@@ -2,6 +2,7 @@ package test
 
 import (
 	"math"
+	"slices"
 	"testing"
 
 	. "github.com/lee-ext/go-extend/ext"
@@ -196,6 +197,70 @@ func TestNumberBytesCast(t *testing.T) {
 	}
 	if !panics(func() { BytesToNumbers[uint16]([]byte{1, 2, 3}) }) {
 		t.Error("BytesToNumbers should panic on misaligned input")
+	}
+}
+
+func assertNumberBytes[T Number](t *testing.T, value T, want []byte) {
+	t.Helper()
+	if got := NumberToBytes(value); !slices.Equal(got, want) {
+		t.Errorf("NumberToBytes(%T(%v)) = %x, want %x", value, value, got, want)
+	}
+	if got := BytesToNumber[T](want); got != value {
+		t.Errorf("BytesToNumber[%T](%x) = %v, want %v", value, want, got, value)
+	}
+	if got := BytesToNumber[T](want[:len(want)-1]); got != 0 {
+		t.Errorf("short BytesToNumber[%T] = %v, want 0", value, got)
+	}
+	if got := BytesToNumber[T](append(slices.Clone(want), 0xff)); got != value {
+		t.Errorf("BytesToNumber[%T] with trailing bytes = %v, want %v", value, got, value)
+	}
+}
+
+func TestNumberBytesSizes(t *testing.T) {
+	assertNumberBytes(t, int8(-2), []byte{0xfe})
+	assertNumberBytes(t, uint8(0x81), []byte{0x81})
+	assertNumberBytes(t, int16(-2), []byte{0xfe, 0xff})
+	assertNumberBytes(t, uint16(0x8102), []byte{0x02, 0x81})
+	assertNumberBytes(t, int32(-2), []byte{0xfe, 0xff, 0xff, 0xff})
+	assertNumberBytes(t, uint32(0x81020304), []byte{4, 3, 2, 0x81})
+	assertNumberBytes(t, int64(-2), []byte{0xfe, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff})
+	assertNumberBytes(t, uint64(0x8102030405060708), []byte{8, 7, 6, 5, 4, 3, 2, 0x81})
+	assertNumberBytes(t, float32(3.5), []byte{0, 0, 0x60, 0x40})
+	assertNumberBytes(t, float64(3.5), []byte{0, 0, 0, 0, 0, 0, 0x0c, 0x40})
+	intBytes := []byte{0xfe, 0xff, 0xff, 0xff}
+	uintBytes := []byte{4, 3, 2, 0x81}
+	if ^uint(0)>>32 != 0 {
+		intBytes = append(intBytes, 0xff, 0xff, 0xff, 0xff)
+		uintBytes = append(uintBytes, 0, 0, 0, 0)
+	}
+	assertNumberBytes(t, int(-2), intBytes)
+	assertNumberBytes(t, uint(0x81020304), uintBytes)
+	assertNumberBytes(t, uintptr(0x81020304), uintBytes)
+	type customInt32 int32
+	assertNumberBytes(t, customInt32(-2), []byte{0xfe, 0xff, 0xff, 0xff})
+}
+
+func TestNumberBytesFloatBits(t *testing.T) {
+	for _, bits := range []uint32{0, 0x80000000, 0x7f800000, 0xff800000, 0x7fc00001} {
+		got := BytesToNumber[float32](NumberToBytes(math.Float32frombits(bits)))
+		if math.Float32bits(got) != bits {
+			t.Errorf("float32 bits = %x, want %x", math.Float32bits(got), bits)
+		}
+	}
+	for _, bits := range []uint64{0, 0x8000000000000000, 0x7ff0000000000000, 0xfff0000000000000, 0x7ff8000000000001} {
+		got := BytesToNumber[float64](NumberToBytes(math.Float64frombits(bits)))
+		if math.Float64bits(got) != bits {
+			t.Errorf("float64 bits = %x, want %x", math.Float64bits(got), bits)
+		}
+	}
+}
+
+func TestUnsafeCastSizeMismatch(t *testing.T) {
+	if !panics(func() { UnsafeCast[uint64](uint8(1)) }) {
+		t.Error("UnsafeCast should panic when destination is larger")
+	}
+	if !panics(func() { UnsafeCast[uint8](uint64(1)) }) {
+		t.Error("UnsafeCast should panic when destination is smaller")
 	}
 }
 

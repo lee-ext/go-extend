@@ -7,11 +7,17 @@ import (
 )
 
 func NumberToBytes[T Number](t T) []byte {
-	size := int(unsafe.Sizeof(*new(T)))
-	u := UnsafeCast[uint64](t)
+	size := int(unsafe.Sizeof(t))
 	bytes := make([]byte, size)
-	for i := range size {
-		bytes[i] |= byte(u >> (i * 8))
+	switch size {
+	case 1:
+		bytes[0] = UnsafeCast[uint8](t)
+	case 2:
+		_LE.PutUint16(bytes, UnsafeCast[uint16](t))
+	case 4:
+		_LE.PutUint32(bytes, UnsafeCast[uint32](t))
+	case 8:
+		_LE.PutUint64(bytes, UnsafeCast[uint64](t))
 	}
 	return bytes
 }
@@ -21,11 +27,7 @@ func BytesToNumber[T Number](bytes []byte) T {
 	if len(bytes) < size {
 		return T(0)
 	}
-	t := uint64(0)
-	for i, b := range bytes[0:size] {
-		t |= uint64(b) << (i * 8)
-	}
-	return UnsafeCast[T](t)
+	return BytesCastNumberLe[T](bytes)
 }
 
 func NumbersToBytes[T Number](numbers Vec[T]) []byte {

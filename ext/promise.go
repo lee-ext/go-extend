@@ -56,6 +56,8 @@ func (p Promise[T]) CompleteAfter(d time.Duration, fn func() T) *time.Timer {
 	})
 }
 
+// Await blocks until completion and does not support cancellation.
+// Use CompleteAfter to schedule a fallback if completion is not guaranteed.
 func (p Promise[T]) Await() T {
 	p.waiter.Wait()
 	return p.result

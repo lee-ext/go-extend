@@ -47,6 +47,37 @@ func TestVecAccess(t *testing.T) {
 	}
 }
 
+func TestVecGetBounds(t *testing.T) {
+	maxInt := int(^uint(0) >> 1)
+	for _, tc := range []struct {
+		name string
+		vec  Vec[int]
+	}{
+		{"nil", nil},
+		{"empty", Vec[int]{}},
+		{"populated", VecOf(1, 2, 3)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, index := range []int{-maxInt - 1, -1, tc.vec.Len(), tc.vec.Len() + 1, maxInt} {
+				if got := tc.vec.Get(index); got.IsSome() {
+					t.Errorf("Get(%d) = %v, want None", index, got)
+				}
+				if got := tc.vec.ToReverse().Get(index); got.IsSome() {
+					t.Errorf("RevVec.Get(%d) = %v, want None", index, got)
+				}
+			}
+			for index, want := range tc.vec {
+				if got := tc.vec.Get(index); !got.IsSome() || got.Get() != want {
+					t.Errorf("Get(%d) = %v, want %d", index, got, want)
+				}
+				if got := tc.vec.ToReverse().Get(tc.vec.Len() - index - 1); !got.IsSome() || got.Get() != want {
+					t.Errorf("RevVec.Get(%d) = %v, want %d", tc.vec.Len()-index-1, got, want)
+				}
+			}
+		})
+	}
+}
+
 func TestVecMutate(t *testing.T) {
 	v := VecOf(1, 2, 3)
 	v.Append(4)
@@ -188,6 +219,31 @@ func TestVecJSON(t *testing.T) {
 	var v Vec[int]
 	if err := json.Unmarshal([]byte(`[4,5]`), &v); err != nil || !slices.Equal(v, Vec[int]{4, 5}) {
 		t.Errorf("Unmarshal = %v, %v", v, err)
+	}
+}
+
+func TestCmpVecGetBounds(t *testing.T) {
+	maxInt := int(^uint(0) >> 1)
+	for _, tc := range []struct {
+		name string
+		vec  CmpVec[int]
+	}{
+		{"nil", nil},
+		{"empty", CmpVec[int]{}},
+		{"populated", CmpVecOf(1, 2, 3)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, index := range []int{-maxInt - 1, -1, tc.vec.Len(), tc.vec.Len() + 1, maxInt} {
+				if got := tc.vec.Get(index); got.IsSome() {
+					t.Errorf("Get(%d) = %v, want None", index, got)
+				}
+			}
+			for index, want := range tc.vec {
+				if got := tc.vec.Get(index); !got.IsSome() || got.Get() != want {
+					t.Errorf("Get(%d) = %v, want %d", index, got, want)
+				}
+			}
+		})
 	}
 }
 

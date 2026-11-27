@@ -64,7 +64,7 @@ func (v CmpVec[E]) Cap() int {
 }
 
 func (v CmpVec[E]) Get(index int) Opt[E] {
-	if index < v.Len() {
+	if index >= 0 && index < v.Len() {
 		return Some(v[index])
 	}
 	return None[E]()

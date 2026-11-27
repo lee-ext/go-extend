@@ -4,9 +4,14 @@ import (
 	"unsafe"
 )
 
-// UnsafeCast Be cautious when performing binary reinterpretation on value types.
-func UnsafeCast[R, T any](t T) R {
-	return *(*R)(unsafe.Pointer(&t))
+// UnsafeCast reinterprets a value as another type of the same size.
+// Callers must ensure compatible alignment, memory layout, and pointer semantics.
+func UnsafeCast[R, T any](t T) (r R) {
+	if unsafe.Sizeof(r) != unsafe.Sizeof(t) {
+		panic("UnsafeCast: source and destination sizes differ")
+	}
+	r = *(*R)(unsafe.Pointer(&t))
+	return
 }
 
 // BytesCastStr Avoid unsafe conversions that cause memory copies.
@@ -14,7 +19,8 @@ func BytesCastStr(bytes Bytes) string {
 	return unsafe.String(unsafe.SliceData(bytes), len(bytes))
 }
 
-// StrCastBytes Avoid unsafe conversions that cause memory copies.
+// StrCastBytes returns a byte slice sharing the string's memory without copying.
+// The returned slice must not be modified.
 func StrCastBytes(str string) Bytes {
 	return unsafe.Slice(unsafe.StringData(str), len(str))
 }

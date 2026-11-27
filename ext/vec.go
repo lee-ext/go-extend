@@ -62,7 +62,7 @@ func (v Vec[E]) Cap() int {
 }
 
 func (v Vec[E]) Get(index int) Opt[E] {
-	if index < v.Len() {
+	if index >= 0 && index < v.Len() {
 		return Some(v[index])
 	}
 	return None[E]()
@@ -231,6 +231,9 @@ func (v RevVec[E]) Empty() bool {
 }
 
 func (v RevVec[E]) Get(index int) Opt[E] {
+	if index < 0 || index >= v.Len() {
+		return None[E]()
+	}
 	return v.Vec.Get(v.Len() - index - 1)
 }
 

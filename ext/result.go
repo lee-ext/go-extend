@@ -11,6 +11,9 @@ var (
 	_resDefaultErr = errors.New("result is err")
 )
 
+// Res represents a result as a workaround for Go's lack of native tagged unions.
+// Do not use any or error as T: errors would be treated as successful values,
+// and nil success values would be treated as none.
 type Res[T any] struct {
 	v any
 }
