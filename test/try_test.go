@@ -7,7 +7,7 @@ import (
 	. "github.com/lee-ext/go-extend/ext"
 )
 
-var _tryErr = errors.New("try err")
+var _TryErr = errors.New("try err")
 
 func TestTryNoError(t *testing.T) {
 	// Try / TryN return values untouched when err is nil.
@@ -42,19 +42,19 @@ func TestTryNoError(t *testing.T) {
 }
 
 func TestTryPanicsOnError(t *testing.T) {
-	if !panics(func() { Try(_tryErr) }) {
+	if !panics(func() { Try(_TryErr) }) {
 		t.Error("Try should panic on error")
 	}
 	for i, fn := range []func(){
-		func() { Try1(0, _tryErr) },
-		func() { Try2(0, 0, _tryErr) },
-		func() { Try3(0, 0, 0, _tryErr) },
-		func() { Try4(0, 0, 0, 0, _tryErr) },
-		func() { Try5(0, 0, 0, 0, 0, _tryErr) },
-		func() { Try6(0, 0, 0, 0, 0, 0, _tryErr) },
-		func() { Try7(0, 0, 0, 0, 0, 0, 0, _tryErr) },
-		func() { Try8(0, 0, 0, 0, 0, 0, 0, 0, _tryErr) },
-		func() { Try9(0, 0, 0, 0, 0, 0, 0, 0, 0, _tryErr) },
+		func() { Try1(0, _TryErr) },
+		func() { Try2(0, 0, _TryErr) },
+		func() { Try3(0, 0, 0, _TryErr) },
+		func() { Try4(0, 0, 0, 0, _TryErr) },
+		func() { Try5(0, 0, 0, 0, 0, _TryErr) },
+		func() { Try6(0, 0, 0, 0, 0, 0, _TryErr) },
+		func() { Try7(0, 0, 0, 0, 0, 0, 0, _TryErr) },
+		func() { Try8(0, 0, 0, 0, 0, 0, 0, 0, _TryErr) },
+		func() { Try9(0, 0, 0, 0, 0, 0, 0, 0, 0, _TryErr) },
 	} {
 		if !panics(fn) {
 			t.Errorf("Try%d should panic on error", i+1)
@@ -71,9 +71,9 @@ func TestTryPanicsCarryError(t *testing.T) {
 				got = r
 			}
 		}()
-		Try(_tryErr)
+		Try(_TryErr)
 	}()
-	if !errors.Is(got, _tryErr) {
+	if !errors.Is(got, _TryErr) {
 		t.Errorf("recovered = %v", got)
 	}
 }

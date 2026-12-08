@@ -6,19 +6,25 @@ import (
 )
 
 var (
-	_resOkErr      = errors.New("result is ok")
-	_resNoneErr    = errors.New("result is none")
-	_resDefaultErr = errors.New("result is err")
+	_ResBadValueErr = errors.New("result: value must not implement error")
+	_ResIsOkErr     = errors.New("result: value is ok")
+	_ResIsNoneErr   = errors.New("result: value is none")
+	_ResDefaultErr  = errors.New("result: is error")
 )
 
 // Res represents a result as a workaround for Go's lack of native tagged unions.
-// Do not use any or error as T: errors would be treated as successful values,
-// and nil success values would be treated as none.
+// Values implementing error always represent failure, including when T is an interface.
+// A nil interface success value is treated as none; typed nil values remain distinct.
+// Constructors accepting a success value panic if its dynamic type implements error,
+// even when an error or none result would otherwise be returned.
 type Res[T any] struct {
 	v any
 }
 
 func (r Res[T]) IsOk() bool {
+	if _, ok := r.v.(error); ok {
+		return false
+	}
 	_, b := r.v.(T)
 	return b
 }
@@ -32,94 +38,91 @@ func (r Res[T]) IsNone() bool {
 }
 
 func (r Res[T]) ToOpt() Opt[T] {
-	if t, b := r.v.(T); b {
-		return Some(t)
+	if r.IsOk() {
+		return Some(r.v.(T))
 	}
 	return None[T]()
 }
 
 func (r Res[T]) Get() T {
 	switch v := r.v.(type) {
-	case T:
-		return v
 	case error:
 		panic(v)
+	case T:
+		return v
 	case nil:
-		panic(_resNoneErr)
+		panic(_ResIsNoneErr)
 	default:
 		panic(fmt.Errorf("unknown type: %#v", v))
 	}
 }
 
 func (r Res[T]) Get_() T {
-	switch v := r.v.(type) {
-	case T:
-		return v
-	default:
-		return *new(T)
+	if r.IsOk() {
+		return r.v.(T)
 	}
+	return *new(T)
 }
 
 func (r Res[T]) GetOr(t T) T {
-	switch v := r.v.(type) {
-	case T:
-		return v
-	default:
-		return t
+	if r.IsOk() {
+		return r.v.(T)
 	}
+	return t
 }
 
 func (r Res[T]) GetElse(fn func() T) T {
-	switch v := r.v.(type) {
-	case T:
-		return v
-	default:
-		return fn()
+	if r.IsOk() {
+		return r.v.(T)
 	}
+	return fn()
 }
 
 func (r Res[T]) Err() error {
 	switch v := r.v.(type) {
-	case T:
-		return _resOkErr
 	case error:
 		return v
+	case T:
+		return _ResIsOkErr
 	default:
-		return _resNoneErr
+		return _ResIsNoneErr
 	}
 }
 
 func (r Res[T]) Call(fn func(T)) Res[T] {
-	if v, b := r.v.(T); b {
-		fn(v)
+	if r.IsOk() {
+		fn(r.v.(T))
 	}
 	return r
 }
 
 func (r Res[T]) ErrCall(fn func(err error)) Res[T] {
 	switch v := r.v.(type) {
-	case T:
-		break
 	case error:
 		fn(v)
+	case T:
+		break
 	default:
-		fn(_resNoneErr)
+		fn(_ResIsNoneErr)
 	}
 	return r
 }
 
 func (r Res[T]) D() (T, error) {
 	switch v := r.v.(type) {
-	case T:
-		return v, nil
 	case error:
 		return *new(T), v
+	case T:
+		return v, nil
 	default:
-		return *new(T), _resNoneErr
+		return *new(T), _ResIsNoneErr
 	}
 }
 
 func Res_[T any](t T, e error) Res[T] {
+	if _, ok := any(t).(error); ok {
+		panic(_ResBadValueErr)
+	}
 	if e == nil {
 		return Res[T]{t}
 	}
@@ -134,6 +137,9 @@ func ResUnit(e error) Res[Unit] {
 }
 
 func ResOpt[T any](t T, b bool, e error) Res[T] {
+	if _, ok := any(t).(error); ok {
+		panic(_ResBadValueErr)
+	}
 	if e != nil {
 		return Res[T]{e}
 	}
@@ -144,12 +150,15 @@ func ResOpt[T any](t T, b bool, e error) Res[T] {
 }
 
 func ResOk[T any](t T) Res[T] {
+	if _, ok := any(t).(error); ok {
+		panic(_ResBadValueErr)
+	}
 	return Res[T]{t}
 }
 
 func ResErr[T any](e error) Res[T] {
 	if e == nil {
-		e = _resDefaultErr
+		e = _ResDefaultErr
 	}
 	return Res[T]{e}
 }
@@ -159,6 +168,9 @@ func ResNone[T any]() Res[T] {
 }
 
 func (r Res[T]) Map[R any](fn func(T) Res[R]) Res[R] {
+	if r.IsNone() {
+		return ResNone[R]()
+	}
 	if t, e := r.D(); e != nil {
 		return ResErr[R](e)
 	} else {
@@ -167,10 +179,13 @@ func (r Res[T]) Map[R any](fn func(T) Res[R]) Res[R] {
 }
 
 func (r Res[T]) To[R any]() Res[R] {
+	if r.IsNone() {
+		return ResNone[R]()
+	}
 	if r.IsErr() {
 		return ResErr[R](r.Err())
 	}
-	panic(_resDefaultErr)
+	panic(_ResDefaultErr)
 }
 
 func ResTry[T any](fn func() T) (res Res[T]) {

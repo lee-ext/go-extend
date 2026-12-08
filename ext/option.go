@@ -5,7 +5,7 @@ import (
 	"fmt"
 )
 
-var _optNoneErr = errors.New("option is none")
+var _OptIsNoneErr = errors.New("option: value is none")
 
 type Opt[T any] struct {
 	v T
@@ -55,7 +55,7 @@ func (o Opt[T]) Get() T {
 	if o.IsSome() {
 		return o.v
 	}
-	panic(_optNoneErr)
+	panic(_OptIsNoneErr)
 }
 
 // Get_ if it is `none`, return default value
@@ -133,7 +133,7 @@ func (o NzOpt[T]) Get() T {
 	if o.IsSome() {
 		return o.v
 	}
-	panic(_optNoneErr)
+	panic(_OptIsNoneErr)
 }
 
 func (o NzOpt[T]) GetOr(t T) T {
