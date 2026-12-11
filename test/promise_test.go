@@ -229,6 +229,17 @@ func TestPool(t *testing.T) {
 	}
 }
 
+func TestPoolGetWithoutValue(t *testing.T) {
+	p := Pool_(func() any { return nil })
+	if value := p.Get(); value != nil {
+		t.Fatalf("nil factory result = %v", value)
+	}
+	var zero Pool[int]
+	if value := zero.Get(); value != 0 {
+		t.Fatalf("empty zero-value pool returned %d", value)
+	}
+}
+
 type bytes_buf struct {
 	n int
 }

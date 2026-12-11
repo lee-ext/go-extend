@@ -1,7 +1,7 @@
 package ext
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"iter"
@@ -80,8 +80,8 @@ func (d Deque[E]) PopFront() Opt[E] {
 		return None[E]()
 	}
 	value := d.data[d.head]
+	d.data[d.head] = *new(E)
 	if d.clearLen() {
-		d.data[d.head] = *new(E)
 		d.head = change(d.head, d.Cap(), 1)
 	}
 	return Some(value)
@@ -93,8 +93,8 @@ func (d Deque[E]) PopBack() Opt[E] {
 		return None[E]()
 	}
 	value := d.data[d.tail]
+	d.data[d.tail] = *new(E)
 	if d.clearLen() {
-		d.data[d.tail] = *new(E)
 		d.tail = change(d.tail, d.Cap(), -1)
 	}
 	return Some(value)
@@ -160,60 +160,22 @@ func (d Deque[E]) ForEachWhile(fn func(E) bool) {
 	}
 }
 
-// ToSeq returns a sequence over the current elements.
+// ToSeq returns a sequence that reads the deque at the start of each traversal.
+// Keep the deque unchanged during traversal.
 func (d Deque[E]) ToSeq() iter.Seq[E] {
-	if d.Empty() {
-		return func(func(E) bool) {}
-	}
-	if d.head > d.tail {
-		return func(yield func(E) bool) {
-			for _, e := range d.data[d.head:] {
-				if !yield(e) {
-					return
-				}
-			}
-			for _, e := range d.data[:d.tail+1] {
-				if !yield(e) {
-					return
-				}
-			}
-		}
-	}
-	return func(yield func(E) bool) {
-		for _, e := range d.data[d.head : d.tail+1] {
-			if !yield(e) {
-				return
-			}
-		}
-	}
+	return d.ForEachWhile
 }
 
-// ToSeq2 returns an index-value sequence over the current elements.
+// ToSeq2 returns a sequence of zero-based index and value pairs.
+// Like ToSeq, it reads the deque at the start of each traversal.
 func (d Deque[E]) ToSeq2() iter.Seq2[int, E] {
-	if d.Empty() {
-		return func(func(int, E) bool) {}
-	}
-	if d.head > d.tail {
-		return func(yield func(int, E) bool) {
-			for i, e := range d.data[d.head:] {
-				if !yield(i, e) {
-					return
-				}
-			}
-			offset := len(d.data[d.head:])
-			for i, e := range d.data[:d.tail+1] {
-				if !yield(offset+i, e) {
-					return
-				}
-			}
-		}
-	}
 	return func(yield func(int, E) bool) {
-		for i, e := range d.data[d.head : d.tail+1] {
-			if !yield(i, e) {
-				return
-			}
-		}
+		index := 0
+		d.ForEachWhile(func(e E) bool {
+			keepGoing := yield(index, e)
+			index++
+			return keepGoing
+		})
 	}
 }
 

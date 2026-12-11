@@ -1,14 +1,18 @@
 package ext
 
 import (
+	"bytes"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"math"
-	"strconv"
 	"unsafe"
 )
 
-var _UnmarshalJSONNilPtrErr = errors.New("UnmarshalJSON on nil pointer")
+var (
+	_UnmarshalJSONNilPtrErr = errors.New("UnmarshalJSON on nil pointer")
+	_OptReservedValueErr    = errors.New("option: value is reserved by the compact encoding")
+)
 
 // OptU encodes none as zero and a present value as value+1. The maximum value is reserved.
 type OptU[T uint | uint8 | uint16 | uint32 | uint64] struct {
@@ -16,6 +20,7 @@ type OptU[T uint | uint8 | uint16 | uint32 | uint64] struct {
 }
 
 // OptU_ constructs a compact unsigned option using b as the presence flag.
+// It panics if b is true and u is the maximum value of T.
 func OptU_[T uint | uint8 | uint16 | uint32 | uint64](u T, b bool) OptU[T] {
 	o := OptU[T]{}
 	if b {
@@ -34,9 +39,19 @@ func (o OptU[T]) IsNone() bool {
 	return !o.IsSome()
 }
 
-// Set stores a present value using the compact encoding.
+// Set stores a present value. It panics if u is the maximum value of T.
 func (o *OptU[T]) Set(u T) {
+	if err := o.set(u); err != nil {
+		panic(err)
+	}
+}
+
+func (o *OptU[T]) set(u T) error {
+	if u == ^T(0) {
+		return _OptReservedValueErr
+	}
 	o.u = u + 1
+	return nil
 }
 
 func (o OptU[T]) get() T {
@@ -78,25 +93,22 @@ func (o OptU[T]) GetElse(f func() T) T {
 // MarshalJSON encodes the value as JSON.
 func (o OptU[T]) MarshalJSON() ([]byte, error) {
 	if o.IsSome() {
-		return []byte(intToStr[T](o.get())), nil
+		return json.Marshal(o.get())
 	}
 	return []byte("null"), nil
 }
 
-// UnmarshalJSON decodes a number; null leaves the current value unchanged.
+// UnmarshalJSON decodes an unsigned integer within the supported range.
+// A null input leaves the current value unchanged.
 func (o *OptU[T]) UnmarshalJSON(data []byte) error {
 	if o == nil {
 		return _UnmarshalJSONNilPtrErr
 	}
-	str := string(data)
-	if str != "null" {
-		u, err := strToInt[T](str)
-		if err != nil {
-			return err
-		}
-		o.u = u + 1
+	value, present, err := decodeOptNumber[T](data)
+	if err != nil || !present {
+		return err
 	}
-	return nil
+	return o.set(value)
 }
 
 // String returns a textual representation.
@@ -113,6 +125,7 @@ type OptI[T int | int8 | int16 | int32 | int64] struct {
 }
 
 // OptI_ constructs a compact signed option using b as the presence flag.
+// It panics if b is true and i is the minimum value of T.
 func OptI_[T int | int8 | int16 | int32 | int64](i T, b bool) OptI[T] {
 	o := OptI[T]{}
 	if b {
@@ -131,12 +144,22 @@ func (o OptI[T]) IsNone() bool {
 	return !o.IsSome()
 }
 
-// Set stores a present value using the compact encoding.
+// Set stores a present value. It panics if i is the minimum value of T.
 func (o *OptI[T]) Set(i T) {
+	if err := o.set(i); err != nil {
+		panic(err)
+	}
+}
+
+func (o *OptI[T]) set(i T) error {
 	if i <= 0 {
-		i -= 1
+		i--
+		if i > 0 {
+			return _OptReservedValueErr
+		}
 	}
 	o.i = i
+	return nil
 }
 
 func (o OptI[T]) get() T {
@@ -181,25 +204,22 @@ func (o OptI[T]) GetElse(f func() T) T {
 // MarshalJSON encodes the value as JSON.
 func (o OptI[T]) MarshalJSON() ([]byte, error) {
 	if o.IsSome() {
-		return []byte(intToStr[T](o.get())), nil
+		return json.Marshal(o.get())
 	}
 	return []byte("null"), nil
 }
 
-// UnmarshalJSON decodes a number; null leaves the current value unchanged.
+// UnmarshalJSON decodes a signed integer within the supported range.
+// A null input leaves the current value unchanged.
 func (o *OptI[T]) UnmarshalJSON(data []byte) error {
 	if o == nil {
 		return _UnmarshalJSONNilPtrErr
 	}
-	str := string(data)
-	if str != "null" {
-		i, err := strToInt[T](str)
-		if err != nil {
-			return err
-		}
-		o.Set(i)
+	value, present, err := decodeOptNumber[T](data)
+	if err != nil || !present {
+		return err
 	}
-	return nil
+	return o.set(value)
 }
 
 // String returns a textual representation.
@@ -211,7 +231,7 @@ func (o OptI[T]) String() string {
 }
 
 // OptF encodes none as positive zero and a present positive zero as negative zero.
-// A negative-zero input becomes none.
+// Passing negative zero to Set clears the option.
 type OptF[T float32 | float64] struct {
 	f T
 }
@@ -292,7 +312,7 @@ func (o OptF[T]) GetOr(t T) T {
 // GetElse returns the value, or calls the fallback if absent.
 func (o OptF[T]) GetElse(f func() T) T {
 	if o.IsSome() {
-		return o.f
+		return o.get()
 	}
 	return f()
 }
@@ -300,24 +320,25 @@ func (o OptF[T]) GetElse(f func() T) T {
 // MarshalJSON encodes the value as JSON.
 func (o OptF[T]) MarshalJSON() ([]byte, error) {
 	if o.IsSome() {
-		return []byte(floatToStr(o.f)), nil
+		return json.Marshal(o.get())
 	}
 	return []byte("null"), nil
 }
 
-// UnmarshalJSON decodes a number; null leaves the current value unchanged.
+// UnmarshalJSON decodes a number and treats both signs of zero as present zero.
+// A null input leaves the current value unchanged.
 func (o *OptF[T]) UnmarshalJSON(data []byte) error {
 	if o == nil {
 		return _UnmarshalJSONNilPtrErr
 	}
-	str := string(data)
-	if str != "null" {
-		f, err := strToFloat[T](str)
-		if err != nil {
-			return err
-		}
-		o.Set(f)
+	value, present, err := decodeOptNumber[T](data)
+	if err != nil || !present {
+		return err
 	}
+	if value == 0 {
+		value = 0
+	}
+	o.Set(value)
 	return nil
 }
 
@@ -329,23 +350,10 @@ func (o OptF[T]) String() string {
 	return "none"
 }
 
-func intToStr[T Integer](i T) string {
-	return strconv.FormatInt(int64(i), 10)
-}
-
-func strToInt[T Integer](s string) (T, error) {
-	size := int(unsafe.Sizeof(*new(T)))
-	i, err := strconv.ParseInt(s, 10, size*8)
-	return T(i), err
-}
-
-func floatToStr[T Float](f T) string {
-	size := int(unsafe.Sizeof(*new(T)))
-	return strconv.FormatFloat(float64(f), 'f', -1, size*8)
-}
-
-func strToFloat[T Float](s string) (T, error) {
-	size := int(unsafe.Sizeof(*new(T)))
-	f, err := strconv.ParseFloat(s, size*8)
-	return T(f), err
+func decodeOptNumber[T Number](data []byte) (value T, present bool, err error) {
+	if bytes.Equal(bytes.Trim(data, " \t\r\n"), []byte("null")) {
+		return value, false, nil
+	}
+	err = json.Unmarshal(data, &value)
+	return value, true, err
 }

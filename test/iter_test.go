@@ -158,6 +158,32 @@ func TestIterFlattenRetainsSource(t *testing.T) {
 	}
 }
 
+func TestIterFlattenEmptyUsesLiveSource(t *testing.T) {
+	groups := VecOf(Vec[int]{})
+	calls := 0
+	flat := groups.Iter().Map(func(group Vec[int]) Vec[int] {
+		calls++
+		return group
+	}).Flatten[Vec[int]]()
+	groups[0] = VecOf(3)
+	if empty := flat.Empty(); empty || calls != 1 {
+		t.Fatalf("Flatten.Empty = %v with %d callback calls, want false and 1", empty, calls)
+	}
+	if got := flat.Collect(Vec_[int]); !slices.Equal(got, []int{3}) {
+		t.Fatalf("Flatten = %v, want [3]", got)
+	}
+
+	inner := Deque_[int](0)
+	eager := VecOf(0).Iter().FlatMapEager(func(int) Deque[int] { return inner })
+	inner.PushBack(4)
+	if eager.Empty() {
+		t.Fatal("FlatMapEager.Empty must not use the old length hint")
+	}
+	if got := eager.Collect(Vec_[int]); !slices.Equal(got, []int{4}) {
+		t.Fatalf("FlatMapEager = %v, want [4]", got)
+	}
+}
+
 func checkIterAgainstLoop(t *testing.T, data []byte) {
 	t.Helper()
 	src := VecInit(len(data), func(i int) int { return int(int8(data[i])) })

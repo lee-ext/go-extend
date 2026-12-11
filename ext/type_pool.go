@@ -21,6 +21,11 @@ func (p *Pool[T]) Put(t T) {
 }
 
 // Get returns a pooled value or creates one with the configured factory.
+// It returns the zero value if neither provides a value.
 func (p *Pool[T]) Get() T {
-	return p.p.Get().(T)
+	value := p.p.Get()
+	if value == nil {
+		return *new(T)
+	}
+	return value.(T)
 }

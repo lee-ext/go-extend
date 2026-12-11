@@ -1,7 +1,7 @@
 package ext
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"math/rand/v2"
 	"slices"
 )
@@ -170,13 +170,11 @@ func (v Vec[E]) Reverse() {
 	slices.Reverse(v)
 }
 
-// Shuffle shuffles elements in place.
+// Shuffle shuffles elements uniformly in place.
 func (v Vec[E]) Shuffle() {
-	length := v.Len()
-	for i := range length {
-		j := rand.IntN(length)
+	rand.Shuffle(len(v), func(i, j int) {
 		v[i], v[j] = v[j], v[i]
-	}
+	})
 }
 
 // CompactFunc removes consecutive elements considered equal by eq.
@@ -224,7 +222,7 @@ func (v Vec[E]) MinFunc(cmp func(a, b E) int) E {
 	return slices.MinFunc(v, cmp)
 }
 
-// RevVec traverses a shared vector in reverse order.
+// RevVec provides reverse traversal, indexed access, endpoints, and JSON for a shared vector.
 // Concurrent use is unsafe.
 type RevVec[E any] struct {
 	Vec[E]
@@ -273,6 +271,23 @@ func (v RevVec[E]) Get(index int) Opt[E] {
 		return None[E]()
 	}
 	return v.Vec.Get(v.Len() - index - 1)
+}
+
+// First returns the first element in reverse order, or none if empty.
+func (v RevVec[E]) First() Opt[E] {
+	return v.Vec.Last()
+}
+
+// Last returns the last element in reverse order, or none if empty.
+func (v RevVec[E]) Last() Opt[E] {
+	return v.Vec.First()
+}
+
+// MarshalJSON encodes the elements in reverse order.
+func (v RevVec[E]) MarshalJSON() ([]byte, error) {
+	reversed := v.Vec.Clone()
+	reversed.Reverse()
+	return reversed.MarshalJSON()
 }
 
 // IdxVec traverses a shared vector as index-value pairs.

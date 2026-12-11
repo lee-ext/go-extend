@@ -1,7 +1,8 @@
 package test
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
+	"math"
 	"slices"
 	"testing"
 
@@ -145,6 +146,49 @@ func TestOptU(t *testing.T) {
 	}
 }
 
+func TestOptUJSONUnsignedRange(t *testing.T) {
+	var small OptU[uint8]
+	if err := json.Unmarshal([]byte("200"), &small); err != nil || !small.IsSome() || small.Get() != 200 {
+		t.Fatalf("Unmarshal(200) = %v, %v", small, err)
+	}
+	for _, invalid := range []string{"-2", "255", "256"} {
+		if err := json.Unmarshal([]byte(invalid), &small); err == nil || !small.IsSome() || small.Get() != 200 {
+			t.Errorf("Unmarshal(%s) must fail and preserve 200, got %v, %v", invalid, small, err)
+		}
+	}
+
+	large := OptU_[uint64](math.MaxUint64-1, true)
+	data, err := json.Marshal(large)
+	if err != nil || string(data) != "18446744073709551614" {
+		t.Fatalf("Marshal(%v) = %s, %v", large, data, err)
+	}
+	var decoded OptU[uint64]
+	if err := json.Unmarshal(data, &decoded); err != nil || decoded != large {
+		t.Fatalf("round trip = %v, %v, want %v", decoded, err, large)
+	}
+}
+
+func TestCompactIntOptionsRejectReservedValues(t *testing.T) {
+	u := OptU_[uint8](254, true)
+	if !panics(func() { u.Set(math.MaxUint8) }) || !u.IsSome() || u.Get() != 254 {
+		t.Fatalf("OptU.Set must reject the maximum and preserve 254, got %v", u)
+	}
+	if !panics(func() { OptU_[uint64](math.MaxUint64, true) }) || !OptU_[uint8](math.MaxUint8, false).IsNone() {
+		t.Error("OptU_ must reject the maximum only when present")
+	}
+
+	i := OptI_[int8](-127, true)
+	if !panics(func() { i.Set(math.MinInt8) }) || !i.IsSome() || i.Get() != -127 {
+		t.Fatalf("OptI.Set must reject the minimum and preserve -127, got %v", i)
+	}
+	if !panics(func() { OptI_[int64](math.MinInt64, true) }) || !OptI_[int8](math.MinInt8, false).IsNone() {
+		t.Error("OptI_ must reject the minimum only when present")
+	}
+	if err := json.Unmarshal([]byte("-128"), &i); err == nil || !i.IsSome() || i.Get() != -127 {
+		t.Errorf("Unmarshal(-128) must fail and preserve -127, got %v, %v", i, err)
+	}
+}
+
 func TestOptI(t *testing.T) {
 	o := OptI_[int16](0, true)
 	if !o.IsSome() || o.Get() != 0 {
@@ -258,5 +302,56 @@ func TestOptF(t *testing.T) {
 	}
 	if err := (*OptF[float64])(nil).UnmarshalJSON([]byte(`1`)); err == nil {
 		t.Error("nil pointer Unmarshal should error")
+	}
+}
+
+func TestCompactOptionsUseJSONSyntax(t *testing.T) {
+	u := OptU_[uint8](7, true)
+	if err := u.UnmarshalJSON([]byte("01")); err == nil || u.Get() != 7 {
+		t.Errorf("OptU accepted an invalid leading zero: %v, %v", u, err)
+	}
+	i := OptI_[int8](-7, true)
+	if err := i.UnmarshalJSON([]byte("+1")); err == nil || i.Get() != -7 {
+		t.Errorf("OptI accepted an invalid plus sign: %v, %v", i, err)
+	}
+	f := OptF_[float64](7, true)
+	for _, input := range []string{"0x1p2", "NaN", "+Inf", `"4"`} {
+		if err := f.UnmarshalJSON([]byte(input)); err == nil || f.Get() != 7 {
+			t.Errorf("OptF.UnmarshalJSON(%s) = %v, %v", input, f, err)
+		}
+	}
+	if err := f.UnmarshalJSON([]byte(" \nnull\t")); err != nil || f.Get() != 7 {
+		t.Errorf("OptF.UnmarshalJSON(null) = %v, %v", f, err)
+	}
+	for _, value := range []float64{math.Inf(-1), math.Inf(1), math.NaN()} {
+		if data, err := OptF_[float64](value, true).MarshalJSON(); err == nil {
+			t.Errorf("OptF.MarshalJSON(%v) returned %q without an error", value, data)
+		}
+	}
+}
+
+func TestOptFZeroRoundTrip(t *testing.T) {
+	t.Run("float32", testOptFZeroRoundTrip[float32])
+	t.Run("float64", testOptFZeroRoundTrip[float64])
+}
+
+func testOptFZeroRoundTrip[T float32 | float64](t *testing.T) {
+	zero := OptF_[T](0, true)
+	if negativeZero := OptF_[T](T(math.Copysign(0, -1)), true); !negativeZero.IsNone() {
+		t.Errorf("negative zero in constructor = %v, want none", negativeZero)
+	}
+	got := zero.GetElse(func() T { return 1 })
+	if got != 0 || math.Signbit(float64(got)) {
+		t.Errorf("GetElse = %v, want positive zero", got)
+	}
+	data, err := json.Marshal(zero)
+	if err != nil || string(data) != "0" {
+		t.Errorf("Marshal = %s, %v, want 0", data, err)
+	}
+	for _, encoded := range [][]byte{data, []byte("-0")} {
+		var decoded OptF[T]
+		if err := json.Unmarshal(encoded, &decoded); err != nil || !decoded.IsSome() || decoded.Get() != 0 || math.Signbit(float64(decoded.Get())) {
+			t.Errorf("Unmarshal(%s) = %v, %v, want present positive zero", encoded, decoded, err)
+		}
 	}
 }

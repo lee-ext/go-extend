@@ -2,8 +2,7 @@ package ext
 
 import (
 	. "cmp"
-	"encoding/json"
-	"math/rand/v2"
+	"encoding/json/v2"
 	"slices"
 )
 
@@ -171,13 +170,9 @@ func (v CmpVec[E]) Reverse() {
 	slices.Reverse(v)
 }
 
-// Shuffle shuffles elements in place.
+// Shuffle shuffles elements uniformly in place.
 func (v CmpVec[E]) Shuffle() {
-	length := v.Len()
-	for i := range length {
-		j := rand.IntN(length)
-		v[i], v[j] = v[j], v[i]
-	}
+	Vec[E](v).Shuffle()
 }
 
 // CompactFunc removes consecutive elements considered equal by eq.

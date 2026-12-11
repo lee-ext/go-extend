@@ -1,7 +1,7 @@
 package ext
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"maps"
 )
@@ -78,7 +78,7 @@ func (s Set[E]) Or(other Set[E]) Set[E] {
 	if s0.Len() < s1.Len() {
 		s0, s1 = s1, s0
 	}
-	s_ := maps.Clone(s0)
+	s_ := s0.clone()
 	for e := range s1 {
 		s_[e] = Unit{}
 	}
@@ -114,7 +114,7 @@ func (s Set[E]) Sub(other Set[E]) Set[E] {
 		return s_
 	}
 	// Clone the current Set[E] and remove elements from another Set[E]
-	s_ := maps.Clone(s)
+	s_ := s.clone()
 	for e := range other {
 		s_.Remove(e)
 	}
@@ -128,7 +128,7 @@ func (s Set[E]) Xor(other Set[E]) Set[E] {
 	if s0.Len() < s1.Len() {
 		s0, s1 = s1, s0
 	}
-	s_ := maps.Clone(s0)
+	s_ := s0.clone()
 	for e := range s1 {
 		if s_.Contains(e) {
 			s_.Remove(e)
@@ -146,6 +146,13 @@ func (s Set[E]) ToVec() Vec[E] {
 		v.Append(e)
 	}
 	return v
+}
+
+func (s Set[E]) clone() Set[E] {
+	if s == nil {
+		return Set_[E](0)
+	}
+	return maps.Clone(s)
 }
 
 // Clear removes all elements.

@@ -1,7 +1,7 @@
 package test
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"math/rand/v2"
 	"slices"
@@ -190,6 +190,42 @@ func TestDequeWrappedGrowthAndEarlyStop(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDequeSequencesReadCurrentLayout(t *testing.T) {
+	d := DequeOf(1, 2, 3)
+	seq, indexed := d.ToSeq(), d.ToSeq2()
+	check := func(want []int) {
+		t.Helper()
+		if got := slices.Collect(seq); !slices.Equal(got, want) {
+			t.Fatalf("ToSeq = %v, want %v", got, want)
+		}
+		var got []int
+		for i, value := range indexed {
+			if i != len(got) {
+				t.Fatalf("ToSeq2 index = %d, want %d", i, len(got))
+			}
+			got = append(got, value)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("ToSeq2 = %v, want %v", got, want)
+		}
+	}
+
+	d.PopFront()
+	d.PopFront()
+	d.PushBack(4)
+	check([]int{3, 4})
+
+	seq, indexed = d.ToSeq(), d.ToSeq2()
+	d.PushBack(5)
+	d.PushBack(6)
+	check([]int{3, 4, 5, 6})
+
+	for !d.Empty() {
+		d.PopBack()
+	}
+	check(nil)
 }
 
 func FuzzDequeModel(f *testing.F) {

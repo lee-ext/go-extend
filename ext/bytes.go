@@ -47,10 +47,12 @@ func (b Bytes) ForEachWhile(fn func(byte) bool) {
 	}
 }
 
-// ReadBytes returns a mutable view sharing b. It is valid while the backing buffer remains
-// stable; synchronize concurrent access.
+// ReadBytes returns a mutable view of b with capacity limited to length.
+// It panics if the range is outside b. Synchronize concurrent access to shared bytes.
 func (b Bytes) ReadBytes(offset, length int) Bytes {
-	return b[offset : offset+length]
+	b = b[:len(b):len(b)]
+	end := offset + length
+	return b[offset:end:end]
 }
 
 // ReadString returns a copied string when copyData is true; otherwise it borrows b, which must
@@ -63,14 +65,14 @@ func (b Bytes) ReadString(offset, length int, copyData bool) string {
 	return BytesCastStr(bytes)
 }
 
-// WriteBytes copies bytes into b at offset.
+// WriteBytes copies bytes into b at offset and panics if the range is outside b.
 func (b Bytes) WriteBytes(offset int, bytes Bytes) {
-	copy(b[offset:offset+bytes.Len()], bytes)
+	copy(b.ReadBytes(offset, len(bytes)), bytes)
 }
 
-// WriteString copies str into b at offset.
+// WriteString copies str into b at offset and panics if the range is outside b.
 func (b Bytes) WriteString(offset int, str string) {
-	copy(b[offset:offset+len(str)], str)
+	copy(b.ReadBytes(offset, len(str)), str)
 }
 
 // ReadInt8 reads a single-byte value at offset.

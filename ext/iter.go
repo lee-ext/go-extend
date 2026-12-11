@@ -155,9 +155,9 @@ func (i _FlattenIter[T, TS]) Len() int {
 	return i.total
 }
 
-// Empty reports whether the source is known to be empty.
+// Empty reports whether the outer source is known to be empty.
 func (i _FlattenIter[T, TS]) Empty() bool {
-	return i.total == 0
+	return i.tg.Empty()
 }
 
 type _FlatMapIter[T, R any, RS Iterator[R]] struct {

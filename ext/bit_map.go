@@ -1,6 +1,12 @@
 package ext
 
-import "unsafe"
+import (
+	"errors"
+	"slices"
+	"unsafe"
+)
+
+var _BitMapIndexErr = errors.New("bitmap: negative index")
 
 // BitMap stores bits in an integer, indexed from the least significant bit.
 // Concurrent use is unsafe.
@@ -54,31 +60,32 @@ func (bm *BitMap[T]) get(index int) bool {
 }
 
 // BytesBitMap stores bits in a growable byte slice, least significant bit first.
+// Copies share the backing array until reallocation.
 // Concurrent use is unsafe.
 type BytesBitMap struct {
 	value []byte
 }
 
-// BytesBitMap_ wraps value without copying; mutations share storage until growth.
+// BytesBitMap_ wraps the current length of value without copying.
 // Callers must coordinate concurrent access to the shared buffer.
 func BytesBitMap_(value []byte) BytesBitMap {
-	return BytesBitMap{value}
+	return BytesBitMap{slices.Clip(value)}
 }
 
-// Value returns the shared mutable bytes; growth may detach them. Synchronize access while
-// storage is shared.
+// Value returns a mutable view with capacity limited to its length.
+// Reallocation detaches the view. Synchronize access while storage is shared.
 func (bm *BytesBitMap) Value() []byte {
-	return bm.value
+	return slices.Clip(bm.value)
 }
 
-// Set updates the indexed value.
+// Set updates the indexed bit, growing the bitmap if necessary.
+// It panics if index is negative.
 func (bm *BytesBitMap) Set(index int, b bool) {
-	outIndex := index / 8
-	if outIndex >= len(bm.value) {
-		value := make([]byte, outIndex+1)
-		copy(value, bm.value)
-		bm.value = value
+	if index < 0 {
+		panic(_BitMapIndexErr)
 	}
+	outIndex := index / 8
+	bm.grow(outIndex + 1)
 	v := bm.value[outIndex]
 	inIndex := index % 8
 	if b {
@@ -89,9 +96,9 @@ func (bm *BytesBitMap) Set(index int, b bool) {
 	bm.value[outIndex] = v
 }
 
-// Get returns the indexed bit, or false beyond the current storage.
+// Get returns the indexed bit, or false if index is out of range.
 func (bm *BytesBitMap) Get(index int) bool {
-	if index >= len(bm.value)*8 {
+	if index < 0 || index/8 >= len(bm.value) {
 		return false
 	}
 	return bm.get(index)
@@ -114,51 +121,61 @@ func (bm *BytesBitMap) Len() int {
 	return len(bm.value) * 8
 }
 
+func (bm *BytesBitMap) grow(length int) {
+	if length > len(bm.value) {
+		bm.value = append(bm.value, make([]byte, length-len(bm.value))...)
+	}
+}
+
 func (bm *BytesBitMap) get(index int) bool {
 	return (bm.value[index/8]>>(index%8))&1 == 1
 }
 
 // Bytes2BitMap stores two-bit values in a growable byte slice.
+// Copies share the backing array until reallocation.
 // Concurrent use is unsafe.
 type Bytes2BitMap struct {
 	bm BytesBitMap
 }
 
-// Bytes2BitMap_ wraps value without copying; mutations share storage until growth.
+// Bytes2BitMap_ wraps the current length of value without copying.
 // Callers must coordinate concurrent access to the shared buffer.
 func Bytes2BitMap_(value []byte) Bytes2BitMap {
-	return Bytes2BitMap{BytesBitMap{value}}
+	return Bytes2BitMap{BytesBitMap_(value)}
 }
 
-// Value returns the shared mutable bytes; growth may detach them. Synchronize access while
-// storage is shared.
+// Value returns a mutable view with capacity limited to its length.
+// Reallocation detaches the view. Synchronize access while storage is shared.
 func (bm *Bytes2BitMap) Value() []byte {
-	return bm.bm.value
+	return bm.bm.Value()
 }
 
 // Set stores a two-bit value, ignoring values greater than three.
+// It panics if index is negative and the value fits in two bits.
 func (bm *Bytes2BitMap) Set(index int, v uint8) {
-	if v < 1<<2 {
-		index *= 2
-		for i := range 2 {
-			bm.bm.Set(index+i, (v>>i)&1 == 1)
-		}
+	if v >= 4 {
+		return
 	}
+	if index < 0 {
+		panic(_BitMapIndexErr)
+	}
+	byteIndex := index / 4
+	bm.bm.grow(byteIndex + 1)
+	shift := (index % 4) * 2
+	mask := byte(3) << shift
+	bm.bm.value[byteIndex] = bm.bm.value[byteIndex]&^mask | v<<shift
 }
 
-// Get returns the indexed value, or zero beyond the current storage.
+// Get returns the indexed value, or zero if index is out of range.
 func (bm *Bytes2BitMap) Get(index int) uint8 {
-	v := 0
-	index *= 2
-	for i := range 2 {
-		if bm.bm.Get(index + i) {
-			v += 1 << i
-		}
+	byteIndex := index / 4
+	if index < 0 || byteIndex >= len(bm.bm.value) {
+		return 0
 	}
-	return uint8(v)
+	return (bm.bm.value[byteIndex] >> ((index % 4) * 2)) & 3
 }
 
 // Len returns the number of elements.
 func (bm *Bytes2BitMap) Len() int {
-	return bm.bm.Len() / 2
+	return len(bm.bm.value) * 4
 }

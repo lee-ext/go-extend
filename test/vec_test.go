@@ -2,7 +2,7 @@ package test
 
 import (
 	"cmp"
-	"encoding/json"
+	"encoding/json/v2"
 	"slices"
 	"testing"
 
@@ -204,6 +204,32 @@ func TestVecViews(t *testing.T) {
 	}
 	if v.ToIndexed().Len() != 3 || v.ToIndexed().Empty() {
 		t.Error("bad IdxVec meta")
+	}
+}
+
+func TestRevVecEndpointsAndJSON(t *testing.T) {
+	v := VecOf(1, 2, 3)
+	rev := v.ToReverse()
+	if rev.First().Get() != rev.Get(0).Get() || rev.Last().Get() != rev.Get(rev.Len()-1).Get() {
+		t.Errorf("First = %v, Last = %v in reverse view", rev.First(), rev.Last())
+	}
+	v[1] = 9
+	data, err := json.Marshal(rev)
+	if err != nil || string(data) != "[3,9,1]" {
+		t.Errorf("Marshal(reverse) = %s, %v", data, err)
+	}
+	if !slices.Equal(v, []int{1, 9, 3}) {
+		t.Errorf("Marshal changed source: %v", v)
+	}
+	for _, empty := range []Vec[int]{nil, {}} {
+		rev := empty.ToReverse()
+		if rev.First().IsSome() || rev.Last().IsSome() {
+			t.Error("empty reverse view has endpoints")
+		}
+		data, err := json.Marshal(rev)
+		if err != nil || string(data) != "[]" {
+			t.Errorf("Marshal(empty reverse) = %s, %v", data, err)
+		}
 	}
 }
 

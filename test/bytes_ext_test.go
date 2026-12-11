@@ -101,6 +101,35 @@ func TestBytesStrAndSlices(t *testing.T) {
 	}
 }
 
+func TestBytesBulkOperationsRespectLength(t *testing.T) {
+	parent := Bytes{1, 2, 3, 4}
+	b := parent[:2]
+	for _, call := range []struct {
+		name string
+		run  func()
+	}{
+		{"read bytes", func() { b.ReadBytes(2, 2) }},
+		{"read string", func() { b.ReadString(1, 2, false) }},
+		{"write bytes", func() { b.WriteBytes(1, Bytes{7, 8}) }},
+		{"write string", func() { b.WriteString(1, "AB") }},
+	} {
+		if !panics(call.run) {
+			t.Errorf("%s past length must panic", call.name)
+		}
+		if !slices.Equal(parent, []byte{1, 2, 3, 4}) {
+			t.Fatalf("%s changed parent: %v", call.name, parent)
+		}
+	}
+	view := b.ReadBytes(0, 1)
+	if cap(view) != len(view) {
+		t.Fatalf("view capacity = %d, want length %d", cap(view), len(view))
+	}
+	view[0] = 5
+	if parent[0] != 5 || b.ReadBytes(len(b), 0).Len() != 0 {
+		t.Fatalf("invalid shared or empty view: %v", parent)
+	}
+}
+
 func TestBitMap(t *testing.T) {
 	bm := BitMap_[uint8](0)
 	bm.Set(0, true)
@@ -151,6 +180,30 @@ func TestBytesBitMap(t *testing.T) {
 	}
 }
 
+func TestBytesBitMapBoundsAndBorrowedStorage(t *testing.T) {
+	var empty BytesBitMap
+	if !panics(func() { empty.Set(-1, true) }) || empty.Len() != 0 {
+		t.Fatalf("Set(-1) must panic without growing the bitmap, got %v", empty.Value())
+	}
+	if empty.Get(-1) || empty.Get(math.MaxInt) {
+		t.Error("out-of-range Get should be false")
+	}
+
+	buffer := []byte{0, 0xff, 0xff}
+	bm := BytesBitMap_(buffer[:1])
+	bm.Set(0, true)
+	if buffer[0] != 1 {
+		t.Fatal("in-range writes should update the borrowed byte")
+	}
+	bm.Set(16, true)
+	if got := bm.Value(); !slices.Equal(got, []byte{1, 0, 1}) || cap(got) != len(got) {
+		t.Fatalf("grown view = %v with capacity %d", got, cap(got))
+	}
+	if !slices.Equal(buffer, []byte{1, 0xff, 0xff}) {
+		t.Fatalf("growth changed the borrowed buffer: %v", buffer)
+	}
+}
+
 func TestBytes2BitMap(t *testing.T) {
 	bm := Bytes2BitMap_(make([]byte, 1))
 	bm.Set(0, 3)
@@ -166,6 +219,22 @@ func TestBytes2BitMap(t *testing.T) {
 	bm.Set(0, 9)
 	if bm.Get(0) != 3 {
 		t.Errorf("Set out of range should be ignored, got %d", bm.Get(0))
+	}
+}
+
+func TestBytes2BitMapBoundsAndGrowth(t *testing.T) {
+	bm := Bytes2BitMap_([]byte{1})
+	if !panics(func() { bm.Set(math.MinInt, 3) }) || bm.Get(0) != 1 || bm.Len() != 4 {
+		t.Fatalf("negative index changed the bitmap: %v", bm.Value())
+	}
+	if bm.Get(math.MinInt) != 0 || bm.Get(math.MaxInt) != 0 {
+		t.Error("out-of-range Get should return zero")
+	}
+	bm.Set(3, 2)
+	bm.Set(4, 3)
+	bm.Set(4, 1)
+	if got := bm.Value(); !slices.Equal(got, []byte{0b10000001, 1}) || bm.Len() != 8 {
+		t.Fatalf("growth or update changed adjacent values: %v", got)
 	}
 }
 

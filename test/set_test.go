@@ -1,7 +1,7 @@
 package test
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"maps"
 	"slices"
 	"testing"
@@ -118,6 +118,29 @@ func TestSetAlgebraEdge(t *testing.T) {
 	}
 	if got := big.Sub(SetOf(0, 1, 2)); got.Len() != 97 || got.Contains(0) {
 		t.Errorf("big Sub len = %d", got.Len())
+	}
+}
+
+func TestSetAlgebraZeroValueProducesMutableSet(t *testing.T) {
+	var zero Set[int]
+	empty := Set_[int](0)
+	for _, tc := range []struct {
+		name string
+		set  Set[int]
+	}{
+		{"union", zero.Or(empty)},
+		{"intersection", zero.And(zero)},
+		{"difference", zero.Sub(zero)},
+		{"symmetric difference", zero.Xor(empty)},
+	} {
+		if tc.set == nil || !tc.set.Empty() {
+			t.Errorf("%s should return a new empty set, got %#v", tc.name, tc.set)
+			continue
+		}
+		tc.set.Insert(1)
+		if !tc.set.Contains(1) || !empty.Empty() {
+			t.Errorf("%s must return independent mutable storage", tc.name)
+		}
 	}
 }
 
