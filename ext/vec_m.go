@@ -1,24 +1,32 @@
 package ext
 
-type VecM2[T0, T1 any] T2[Vec[T0], Vec[T1]]
+// VecM2 traverses two shared vectors together, stopping at the shorter length.
+// Concurrent use is unsafe.
+type VecM2[E0, E1 any] T2[Vec[E0], Vec[E1]]
 
-type VecM3[T0, T1, T2 any] T3[Vec[T0], Vec[T1], Vec[T2]]
+// VecM3 traverses three shared vectors together, stopping at the shortest length.
+// Concurrent use is unsafe.
+type VecM3[E0, E1, E2 any] T3[Vec[E0], Vec[E1], Vec[E2]]
 
-func VecM2_[T0, T1 any](vec0 Vec[T0], vec1 Vec[T1]) VecM2[T0, T1] {
-	return VecM2[T0, T1]{vec0, vec1}
+// VecM2_ wraps two vectors without copying their backing arrays.
+func VecM2_[E0, E1 any](vec0 Vec[E0], vec1 Vec[E1]) VecM2[E0, E1] {
+	return VecM2[E0, E1]{vec0, vec1}
 }
 
-func (m VecM2[T0, T1]) Iter() Iter[T2[T0, T1]] {
-	return Iter[T2[T0, T1]]{ts: m}
+// Iter returns an iterator over the shared source.
+func (m VecM2[E0, E1]) Iter() Iter[T2[E0, E1]] {
+	return Iter[T2[E0, E1]]{ts: m}
 }
 
-func (m VecM2[T0, T1]) ForEach(fn func(T2[T0, T1])) {
+// ForEach calls fn for each element.
+func (m VecM2[E0, E1]) ForEach(fn func(T2[E0, E1])) {
 	for i := range m.Len() {
 		fn(T2_(m.V0[i], m.V1[i]))
 	}
 }
 
-func (m VecM2[T0, T1]) ForEachWhile(fn func(T2[T0, T1]) bool) {
+// ForEachWhile calls fn until it returns false or traversal ends.
+func (m VecM2[E0, E1]) ForEachWhile(fn func(T2[E0, E1]) bool) {
 	for i := range m.Len() {
 		if !fn(T2_(m.V0[i], m.V1[i])) {
 			return
@@ -26,35 +34,42 @@ func (m VecM2[T0, T1]) ForEachWhile(fn func(T2[T0, T1]) bool) {
 	}
 }
 
-func (m VecM2[T0, T1]) Len() int {
+// Len returns the number of elements.
+func (m VecM2[E0, E1]) Len() int {
 	return min(m.V0.Len(), m.V1.Len())
 }
 
-func (m VecM2[T0, T1]) Empty() bool {
+// Empty reports whether the container has no elements.
+func (m VecM2[E0, E1]) Empty() bool {
 	return m.Len() == 0
 }
 
-func (m VecM2[T0, T1]) ToVec() Vec[T2[T0, T1]] {
-	rs := Vec_[T2[T0, T1]](m.Len())
+// ToVec returns a new vector containing the elements; element copies are shallow.
+func (m VecM2[E0, E1]) ToVec() Vec[T2[E0, E1]] {
+	rs := Vec_[T2[E0, E1]](m.Len())
 	m.ForEach(rs.Append)
 	return rs
 }
 
-func VecM3_[T0, T1, T2 any](vec0 Vec[T0], vec1 Vec[T1], vec2 Vec[T2]) VecM3[T0, T1, T2] {
-	return VecM3[T0, T1, T2]{vec0, vec1, vec2}
+// VecM3_ wraps three vectors without copying their backing arrays.
+func VecM3_[E0, E1, E2 any](vec0 Vec[E0], vec1 Vec[E1], vec2 Vec[E2]) VecM3[E0, E1, E2] {
+	return VecM3[E0, E1, E2]{vec0, vec1, vec2}
 }
 
-func (m VecM3[T0, T1, T2]) Iter() Iter[T3[T0, T1, T2]] {
-	return Iter[T3[T0, T1, T2]]{ts: m}
+// Iter returns an iterator over the shared source.
+func (m VecM3[E0, E1, E2]) Iter() Iter[T3[E0, E1, E2]] {
+	return Iter[T3[E0, E1, E2]]{ts: m}
 }
 
-func (m VecM3[T0, T1, T2]) ForEach(fn func(T3[T0, T1, T2])) {
+// ForEach calls fn for each element.
+func (m VecM3[E0, E1, E2]) ForEach(fn func(T3[E0, E1, E2])) {
 	for i := range m.Len() {
 		fn(T3_(m.V0[i], m.V1[i], m.V2[i]))
 	}
 }
 
-func (m VecM3[T0, T1, T2]) ForEachWhile(fn func(T3[T0, T1, T2]) bool) {
+// ForEachWhile calls fn until it returns false or traversal ends.
+func (m VecM3[E0, E1, E2]) ForEachWhile(fn func(T3[E0, E1, E2]) bool) {
 	for i := range m.Len() {
 		if !fn(T3_(m.V0[i], m.V1[i], m.V2[i])) {
 			break
@@ -62,16 +77,19 @@ func (m VecM3[T0, T1, T2]) ForEachWhile(fn func(T3[T0, T1, T2]) bool) {
 	}
 }
 
-func (m VecM3[T0, T1, T2]) Len() int {
+// Len returns the number of elements.
+func (m VecM3[E0, E1, E2]) Len() int {
 	return min(m.V0.Len(), m.V1.Len(), m.V2.Len())
 }
 
-func (m VecM3[T0, T1, T2]) Empty() bool {
+// Empty reports whether the container has no elements.
+func (m VecM3[E0, E1, E2]) Empty() bool {
 	return m.Len() == 0
 }
 
-func (m VecM3[T0, T1, T2]) ToVec() Vec[T3[T0, T1, T2]] {
-	rs := Vec_[T3[T0, T1, T2]](m.Len())
+// ToVec returns a new vector containing the elements; element copies are shallow.
+func (m VecM3[E0, E1, E2]) ToVec() Vec[T3[E0, E1, E2]] {
+	rs := Vec_[T3[E0, E1, E2]](m.Len())
 	m.ForEach(rs.Append)
 	return rs
 }

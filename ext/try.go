@@ -1,56 +1,70 @@
 package ext
 
+// Try panics if err is non-nil.
 func Try(err error) {
 	if err != nil {
 		panic(err)
 	}
 }
 
-func Try1[T0 any](t0 T0, e error) T0 {
+// Try1 returns the values or panics if e is non-nil.
+func Try1[E0 any](t0 E0, e error) E0 {
 	Try(e)
 	return t0
 }
 
-func Try2[T0, T1 any](t0 T0, t1 T1, e error) (T0, T1) {
+// Try2 returns the values or panics if e is non-nil.
+func Try2[E0, E1 any](t0 E0, t1 E1, e error) (E0, E1) {
 	Try(e)
 	return t0, t1
 }
 
-func Try3[T0, T1, T2 any](t0 T0, t1 T1, t2 T2, e error) (T0, T1, T2) {
+// Try3 returns the values or panics if e is non-nil.
+func Try3[E0, E1, E2 any](t0 E0, t1 E1, t2 E2, e error) (E0, E1, E2) {
 	Try(e)
 	return t0, t1, t2
 }
 
-func Try4[T0, T1, T2, T3 any](t0 T0, t1 T1, t2 T2, t3 T3, e error) (T0, T1, T2, T3) {
+// Try4 returns the values or panics if e is non-nil.
+func Try4[E0, E1, E2, E3 any](t0 E0, t1 E1, t2 E2, t3 E3, e error) (E0, E1, E2, E3) {
 	Try(e)
 	return t0, t1, t2, t3
 }
 
-func Try5[T0, T1, T2, T3, T4 any](t0 T0, t1 T1, t2 T2, t3 T3, t4 T4, e error) (T0, T1, T2, T3, T4) {
+// Try5 returns the values or panics if e is non-nil.
+func Try5[E0, E1, E2, E3, E4 any](t0 E0, t1 E1, t2 E2, t3 E3, t4 E4, e error) (E0, E1, E2, E3, E4) {
 	Try(e)
 	return t0, t1, t2, t3, t4
 }
 
-func Try6[T0, T1, T2, T3, T4, T5 any](
-	t0 T0, t1 T1, t2 T2, t3 T3, t4 T4, t5 T5, e error) (T0, T1, T2, T3, T4, T5) {
+// Try6 returns the values or panics if e is non-nil.
+func Try6[E0, E1, E2, E3, E4, E5 any](
+	t0 E0, t1 E1, t2 E2, t3 E3, t4 E4, t5 E5, e error,
+) (E0, E1, E2, E3, E4, E5) {
 	Try(e)
 	return t0, t1, t2, t3, t4, t5
 }
 
-func Try7[T0, T1, T2, T3, T4, T5, T6 any](
-	t0 T0, t1 T1, t2 T2, t3 T3, t4 T4, t5 T5, t6 T6, e error) (T0, T1, T2, T3, T4, T5, T6) {
+// Try7 returns the values or panics if e is non-nil.
+func Try7[E0, E1, E2, E3, E4, E5, E6 any](
+	t0 E0, t1 E1, t2 E2, t3 E3, t4 E4, t5 E5, t6 E6, e error,
+) (E0, E1, E2, E3, E4, E5, E6) {
 	Try(e)
 	return t0, t1, t2, t3, t4, t5, t6
 }
 
-func Try8[T0, T1, T2, T3, T4, T5, T6, T7 any](
-	t0 T0, t1 T1, t2 T2, t3 T3, t4 T4, t5 T5, t6 T6, t7 T7, e error) (T0, T1, T2, T3, T4, T5, T6, T7) {
+// Try8 returns the values or panics if e is non-nil.
+func Try8[E0, E1, E2, E3, E4, E5, E6, E7 any](
+	t0 E0, t1 E1, t2 E2, t3 E3, t4 E4, t5 E5, t6 E6, t7 E7, e error,
+) (E0, E1, E2, E3, E4, E5, E6, E7) {
 	Try(e)
 	return t0, t1, t2, t3, t4, t5, t6, t7
 }
 
-func Try9[T0, T1, T2, T3, T4, T5, T6, T7, T8 any](
-	t0 T0, t1 T1, t2 T2, t3 T3, t4 T4, t5 T5, t6 T6, t7 T7, t8 T8, e error) (T0, T1, T2, T3, T4, T5, T6, T7, T8) {
+// Try9 returns the values or panics if e is non-nil.
+func Try9[E0, E1, E2, E3, E4, E5, E6, E7, E8 any](
+	t0 E0, t1 E1, t2 E2, t3 E3, t4 E4, t5 E5, t6 E6, t7 E7, t8 E8, e error,
+) (E0, E1, E2, E3, E4, E5, E6, E7, E8) {
 	Try(e)
 	return t0, t1, t2, t3, t4, t5, t6, t7, t8
 }

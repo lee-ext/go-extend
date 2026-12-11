@@ -2,32 +2,37 @@ package ext
 
 import "fmt"
 
+// KV holds a key-value pair.
 type KV[K comparable, V any] struct {
 	K K `json:"k"`
 	V V `json:"v"`
 }
 
+// KV_ constructs a KV value.
 func KV_[K comparable, V any](k K, v V) KV[K, V] {
 	return KV[K, V]{k, v}
 }
 
+// D returns the key and value.
 func (kv KV[K, V]) D() (K, V) {
 	return kv.K, kv.V
 }
 
+// String returns a textual representation.
 func (kv KV[K, V]) String() string {
 	return fmt.Sprintf("{%v:%v}", kv.K, kv.V)
 }
 
-// Dict Define a generic dictionary
+// Dict is a map-backed dictionary. Copies share the map.
+// Concurrent use is unsafe.
 type Dict[K comparable, V any] map[K]V
 
-// Dict_ Create a Dict[K, V] with a specified capacity
-func Dict_[K comparable, V any](cap int) Dict[K, V] {
-	return make(Dict[K, V], cap)
+// Dict_ creates an empty Dict with the specified capacity.
+func Dict_[K comparable, V any](capacity int) Dict[K, V] {
+	return make(Dict[K, V], capacity)
 }
 
-// DictOf Create a Dict[K, V] that contains the specified keys and values
+// DictOf constructs a container from the supplied elements.
 func DictOf[K comparable, V any](kvs ...KV[K, V]) Dict[K, V] {
 	m := make(map[K]V, len(kvs))
 	for _, kv := range kvs {
@@ -36,17 +41,19 @@ func DictOf[K comparable, V any](kvs ...KV[K, V]) Dict[K, V] {
 	return m
 }
 
+// Iter returns an iterator over the shared source.
 func (d Dict[K, V]) Iter() Iter[KV[K, V]] {
 	return Iter[KV[K, V]]{ts: d}
 }
 
-// ForEach Traverse the Dict[K, V]
+// ForEach calls fn for each element.
 func (d Dict[K, V]) ForEach(fn func(KV[K, V])) {
 	for k, v := range d {
 		fn(KV_(k, v))
 	}
 }
 
+// ForEachWhile calls fn until it returns false or traversal ends.
 func (d Dict[K, V]) ForEachWhile(fn func(KV[K, V]) bool) {
 	for k, v := range d {
 		if !fn(KV_(k, v)) {
@@ -55,28 +62,28 @@ func (d Dict[K, V]) ForEachWhile(fn func(KV[K, V]) bool) {
 	}
 }
 
-// Len Get the number of elements in the Dict[K, V]
+// Len returns the number of elements.
 func (d Dict[K, V]) Len() int {
 	return len(d)
 }
 
-// Empty Determine if the Dict[K, V] is empty
+// Empty reports whether the container has no elements.
 func (d Dict[K, V]) Empty() bool {
 	return d.Len() == 0
 }
 
-// Load Use the key to obtain the value
+// Load returns the value for key, or none if absent.
 func (d Dict[K, V]) Load(key K) Opt[V] {
 	v, b := d[key]
 	return Opt_(v, b)
 }
 
-// Store Add key value pairs
+// Store sets the value for key.
 func (d Dict[K, V]) Store(key K, value V) {
 	d[key] = value
 }
 
-// LoadOrStore Add key value pairs, and returns the old value
+// LoadOrStore stores value if absent and returns the previous value as an option.
 func (d Dict[K, V]) LoadOrStore(key K, value V) Opt[V] {
 	v, b := d[key]
 	if !b {
@@ -85,12 +92,12 @@ func (d Dict[K, V]) LoadOrStore(key K, value V) Opt[V] {
 	return Opt_(v, b)
 }
 
-// Delete Deletes key value pair
+// Delete removes the entry for key.
 func (d Dict[K, V]) Delete(key K) {
 	delete(d, key)
 }
 
-// LoadAndDelete Deletes key value pair, and returns the old value
+// LoadAndDelete removes key and returns its previous value as an option.
 func (d Dict[K, V]) LoadAndDelete(key K) Opt[V] {
 	v, b := d[key]
 	if b {
@@ -99,7 +106,7 @@ func (d Dict[K, V]) LoadAndDelete(key K) Opt[V] {
 	return Opt_(v, b)
 }
 
-// ToVec Convert a Dict[K, V] to a Vec[KV[K, V]]
+// ToVec returns a new vector containing the elements; element copies are shallow.
 func (d Dict[K, V]) ToVec() Vec[KV[K, V]] {
 	vec := Vec_[KV[K, V]](d.Len())
 	for k, v := range d {
@@ -108,7 +115,7 @@ func (d Dict[K, V]) ToVec() Vec[KV[K, V]] {
 	return vec
 }
 
-// Keys Get all the keys
+// Keys returns keys in a new vector with unspecified order.
 func (d Dict[K, V]) Keys() Vec[K] {
 	vec := Vec_[K](d.Len())
 	for k := range d {
@@ -117,7 +124,7 @@ func (d Dict[K, V]) Keys() Vec[K] {
 	return vec
 }
 
-// Values Get all the Values
+// Values returns values in a new vector with unspecified order; element copies are shallow.
 func (d Dict[K, V]) Values() Vec[V] {
 	vec := Vec_[V](d.Len())
 	for _, v := range d {
@@ -126,17 +133,18 @@ func (d Dict[K, V]) Values() Vec[V] {
 	return vec
 }
 
-// Clear Empty the Dict[K, V]
+// Clear removes all elements.
 func (d Dict[K, V]) Clear() {
 	clear(d)
 }
 
-// AppendSelf Inserts an element into the Dict[K, V] and returns self
+// AppendSelf adds an element and returns the updated container.
 func (d Dict[K, V]) AppendSelf(kv KV[K, V]) Dict[K, V] {
 	d[kv.K] = kv.V
 	return d
 }
 
+// D returns the shared mutable map; callers must synchronize concurrent mutation.
 func (d Dict[K, V]) D() map[K]V {
 	return d
 }

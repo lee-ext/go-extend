@@ -6,6 +6,7 @@ import (
 	"unsafe"
 )
 
+// NumberToBytes returns a new little-endian byte slice encoding t.
 func NumberToBytes[T Number](t T) []byte {
 	size := int(unsafe.Sizeof(t))
 	bytes := make([]byte, size)
@@ -22,6 +23,7 @@ func NumberToBytes[T Number](t T) []byte {
 	return bytes
 }
 
+// BytesToNumber decodes a little-endian number, returning zero if bytes is too short.
 func BytesToNumber[T Number](bytes []byte) T {
 	size := int(unsafe.Sizeof(*new(T)))
 	if len(bytes) < size {
@@ -30,6 +32,7 @@ func BytesToNumber[T Number](bytes []byte) T {
 	return BytesCastNumberLe[T](bytes)
 }
 
+// NumbersToBytes returns an independent byte copy of the numbers in native byte order.
 func NumbersToBytes[T Number](numbers Vec[T]) []byte {
 	size := int(unsafe.Sizeof(*new(T)))
 	numbers = numbers.Clone()
@@ -39,6 +42,8 @@ func NumbersToBytes[T Number](numbers Vec[T]) []byte {
 	return bytes
 }
 
+// BytesToNumbers returns an independent numeric copy in native byte order; byte length must be
+// a multiple of the element size.
 func BytesToNumbers[T Number](bytes []byte) Vec[T] {
 	size := int(unsafe.Sizeof(*new(T)))
 	if len(bytes)%size > 0 {

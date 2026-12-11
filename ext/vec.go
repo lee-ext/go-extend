@@ -6,37 +6,46 @@ import (
 	"slices"
 )
 
+// Vec is a slice-backed vector. Copies share the backing array.
+// Concurrent use is unsafe.
 type Vec[E any] []E
 
-func Vec_[E any](cap int) Vec[E] {
-	return make(Vec[E], 0, cap)
+// Vec_ creates an empty Vec with the specified capacity.
+func Vec_[E any](capacity int) Vec[E] {
+	return make(Vec[E], 0, capacity)
 }
 
-func VecInit[E any](len_ int, fn_ ...func(int) E) Vec[E] {
-	vec := make(Vec[E], len_)
-	if len(fn_) > 0 {
-		fn := fn_[0]
-		for i := range len_ {
+// VecInit allocates length elements and optionally initializes them with initFn.
+func VecInit[E any](length int, initFn ...func(int) E) Vec[E] {
+	vec := make(Vec[E], length)
+	if len(initFn) > 0 {
+		fn := initFn[0]
+		for i := range length {
 			vec[i] = fn(i)
 		}
 	}
 	return vec
 }
 
+// VecOf wraps es without copying. A spread slice remains shared until reallocation; synchronize
+// concurrent access.
 func VecOf[E any](es ...E) Vec[E] {
 	return es
 }
 
+// Iter returns an iterator over the shared source.
 func (v Vec[E]) Iter() Iter[E] {
 	return Iter[E]{ts: v}
 }
 
+// ForEach calls fn for each element.
 func (v Vec[E]) ForEach(fn func(E)) {
 	for _, e := range v {
 		fn(e)
 	}
 }
 
+// ForEachWhile calls fn until it returns false or traversal ends.
 func (v Vec[E]) ForEachWhile(fn func(E) bool) {
 	for _, e := range v {
 		if !fn(e) {
@@ -45,22 +54,27 @@ func (v Vec[E]) ForEachWhile(fn func(E) bool) {
 	}
 }
 
+// Len returns the number of elements.
 func (v Vec[E]) Len() int {
 	return len(v)
 }
 
+// Empty reports whether the container has no elements.
 func (v Vec[E]) Empty() bool {
 	return len(v) == 0
 }
 
+// AppendSelf adds an element and returns the updated container.
 func (v Vec[E]) AppendSelf(element E) Vec[E] {
 	return append(v, element)
 }
 
+// Cap returns the storage capacity.
 func (v Vec[E]) Cap() int {
 	return cap(v)
 }
 
+// Get returns the indexed element, or none if out of range.
 func (v Vec[E]) Get(index int) Opt[E] {
 	if index >= 0 && index < v.Len() {
 		return Some(v[index])
@@ -68,14 +82,15 @@ func (v Vec[E]) Get(index int) Opt[E] {
 	return None[E]()
 }
 
+// First returns the first element, or none if empty.
 func (v Vec[E]) First() Opt[E] {
 	if v.Empty() {
 		return None[E]()
 	}
 	return Some(v[0])
-
 }
 
+// Last returns the last element, or none if empty.
 func (v Vec[E]) Last() Opt[E] {
 	if v.Empty() {
 		return None[E]()
@@ -83,6 +98,7 @@ func (v Vec[E]) Last() Opt[E] {
 	return Some(v[v.Len()-1])
 }
 
+// Pop removes and returns the last element, or none if empty.
 func (v *Vec[E]) Pop() Opt[E] {
 	if v.Empty() {
 		return None[E]()
@@ -93,119 +109,138 @@ func (v *Vec[E]) Pop() Opt[E] {
 	return Some(last)
 }
 
+// Append appends an element, growing storage if needed.
 func (v *Vec[E]) Append(element E) {
 	*v = append(*v, element)
 }
 
+// Appends appends the supplied elements.
 func (v *Vec[E]) Appends(elements ...E) {
 	*v = append(*v, elements...)
 }
 
+// Clear removes all elements.
 func (v *Vec[E]) Clear() {
 	clear(*v)
 	*v = (*v)[:0]
 }
 
+// Insert inserts elements at index.
 func (v *Vec[E]) Insert(index int, elements ...E) {
 	*v = slices.Insert(*v, index, elements...)
 }
 
+// Replace replaces elements in the half-open range [i, j).
 func (v *Vec[E]) Replace(i, j int, e ...E) {
 	*v = slices.Replace(*v, i, j, e...)
 }
 
+// Repeat replaces the slice with count repetitions of its elements.
 func (v *Vec[E]) Repeat(count int) {
 	*v = slices.Repeat(*v, count)
 }
 
+// RemoveAt removes the element at index.
 func (v *Vec[E]) RemoveAt(index int) {
 	*v = slices.Delete(*v, index, index+1)
 }
 
+// RemoveRange removes elements in the half-open range [start, end).
 func (v *Vec[E]) RemoveRange(start, end int) {
 	*v = slices.Delete(*v, start, end)
 }
 
-// Grow increases the slice's capacity, if necessary, to guarantee space for
-// another n elements. After Grow(n), at least n elements can be appended
-// to the slice without another allocation. If n is negative or too large to
-// allocate the memory, Grow panics.
+// Grow reserves capacity for at least n additional elements.
 func (v *Vec[E]) Grow(n int) {
 	*v = slices.Grow(*v, n)
 }
 
-// Clip removes unused capacity from the slice, returning s[:len(s):len(s)].
+// Clip limits capacity to length while retaining the shared backing array.
 func (v *Vec[E]) Clip() {
 	*v = slices.Clip(*v)
 }
 
-// Clone returns a copy of the slice.
-// The elements are copied using assignment, so this is a shallow clone.
-// The result may have additional unused capacity.
+// Clone returns an independent shallow copy.
 func (v Vec[E]) Clone() Vec[E] {
 	return slices.Clone(v)
 }
 
+// Reverse reverses elements in place.
 func (v Vec[E]) Reverse() {
 	slices.Reverse(v)
 }
 
+// Shuffle shuffles elements in place.
 func (v Vec[E]) Shuffle() {
-	len_ := v.Len()
-	for i := range len_ {
-		j := rand.IntN(len_)
+	length := v.Len()
+	for i := range length {
+		j := rand.IntN(length)
 		v[i], v[j] = v[j], v[i]
 	}
 }
 
+// CompactFunc removes consecutive elements considered equal by eq.
 func (v *Vec[E]) CompactFunc(eq func(E, E) bool) {
 	*v = slices.CompactFunc(*v, eq)
 }
 
+// IndexFunc returns the first index matching f, or -1.
 func (v Vec[E]) IndexFunc(f func(E) bool) int {
 	return slices.IndexFunc(v, f)
 }
 
+// ContainsFunc reports whether any element matches f.
 func (v Vec[E]) ContainsFunc(f func(E) bool) bool {
 	return slices.ContainsFunc(v, f)
 }
 
+// SortFunc sorts elements in place using cmp.
 func (v Vec[E]) SortFunc(cmp func(a, b E) int) {
 	slices.SortFunc(v, cmp)
 }
 
+// SortStableFunc sorts elements stably in place using cmp.
 func (v Vec[E]) SortStableFunc(cmp func(a, b E) int) {
 	slices.SortStableFunc(v, cmp)
 }
 
+// IsSortedFunc reports whether elements are sorted using cmp.
 func (v Vec[E]) IsSortedFunc(cmp func(a, b E) int) bool {
 	return slices.IsSortedFunc(v, cmp)
 }
 
+// BinarySearchFunc searches elements sorted according to cmp.
 func (v Vec[E]) BinarySearchFunc(target E, cmp func(a, b E) int) (int, bool) {
 	return slices.BinarySearchFunc(v, target, cmp)
 }
 
+// MaxFunc returns the largest element according to cmp and panics if empty.
 func (v Vec[E]) MaxFunc(cmp func(a, b E) int) E {
 	return slices.MaxFunc(v, cmp)
 }
 
+// MinFunc returns the smallest element according to cmp and panics if empty.
 func (v Vec[E]) MinFunc(cmp func(a, b E) int) E {
 	return slices.MinFunc(v, cmp)
 }
 
+// RevVec traverses a shared vector in reverse order.
+// Concurrent use is unsafe.
 type RevVec[E any] struct {
 	Vec[E]
 }
 
+// ToReverse returns a reverse traversal view sharing the backing array.
 func (v Vec[E]) ToReverse() RevVec[E] {
 	return RevVec[E]{v}
 }
 
+// Iter returns an iterator over the shared source.
 func (v RevVec[E]) Iter() Iter[E] {
 	return Iter[E]{ts: v}
 }
 
+// ForEach calls fn for each element.
 func (v RevVec[E]) ForEach(fn func(E)) {
 	for i := v.Len(); i > 0; {
 		i -= 1
@@ -213,6 +248,7 @@ func (v RevVec[E]) ForEach(fn func(E)) {
 	}
 }
 
+// ForEachWhile calls fn until it returns false or traversal ends.
 func (v RevVec[E]) ForEachWhile(fn func(E) bool) {
 	for i := v.Len(); i > 0; {
 		i -= 1
@@ -226,10 +262,12 @@ func (v RevVec[E]) len() int {
 	return v.Vec.Len()
 }
 
+// Empty reports whether the container has no elements.
 func (v RevVec[E]) Empty() bool {
 	return v.Vec.Empty()
 }
 
+// Get returns the indexed element, or none if out of range.
 func (v RevVec[E]) Get(index int) Opt[E] {
 	if index < 0 || index >= v.Len() {
 		return None[E]()
@@ -237,24 +275,30 @@ func (v RevVec[E]) Get(index int) Opt[E] {
 	return v.Vec.Get(v.Len() - index - 1)
 }
 
+// IdxVec traverses a shared vector as index-value pairs.
+// Concurrent use is unsafe.
 type IdxVec[E any] struct {
 	Vec[E]
 }
 
+// ToIndexed returns an indexed traversal view sharing the backing array.
 func (v Vec[E]) ToIndexed() IdxVec[E] {
 	return IdxVec[E]{v}
 }
 
+// Iter returns an iterator over the shared source.
 func (v IdxVec[E]) Iter() Iter[KV[int, E]] {
 	return Iter[KV[int, E]]{ts: v}
 }
 
+// ForEach calls fn for each element.
 func (v IdxVec[E]) ForEach(fn func(KV[int, E])) {
 	for i, e := range v.Vec {
 		fn(KV_(i, e))
 	}
 }
 
+// ForEachWhile calls fn until it returns false or traversal ends.
 func (v IdxVec[E]) ForEachWhile(fn func(KV[int, E]) bool) {
 	for i, e := range v.Vec {
 		if !fn(KV_(i, e)) {
@@ -267,11 +311,12 @@ func (v IdxVec[E]) len() int {
 	return v.Vec.Len()
 }
 
+// Empty reports whether the container has no elements.
 func (v IdxVec[E]) Empty() bool {
 	return v.Vec.Empty()
 }
 
-// MarshalJSON returns m as the JSON encoding of m.
+// MarshalJSON encodes nil slices as [] and other slices as JSON arrays.
 func (v Vec[E]) MarshalJSON() ([]byte, error) {
 	if v == nil {
 		return []byte("[]"), nil
@@ -279,6 +324,8 @@ func (v Vec[E]) MarshalJSON() ([]byte, error) {
 	return json.Marshal([]E(v))
 }
 
+// D returns the shared mutable slice; it remains shared until either side reallocates.
+// Synchronize concurrent access.
 func (v Vec[E]) D() []E {
 	return v
 }

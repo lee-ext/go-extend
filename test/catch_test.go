@@ -3,8 +3,9 @@ package test
 import (
 	"errors"
 	"fmt"
-	. "github.com/lee-ext/go-extend/ext"
 	"testing"
+
+	. "github.com/lee-ext/go-extend/ext"
 )
 
 var _Err = errors.New("my err")

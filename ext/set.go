@@ -6,15 +6,16 @@ import (
 	"maps"
 )
 
-// Set Define a generic Set[E], based on the map
+// Set is a map-backed set. Copies share the map.
+// Concurrent use is unsafe.
 type Set[E comparable] map[E]Unit
 
-// Set_ Create a Set[E] with a specified capacity
-func Set_[E comparable](cap int) Set[E] {
-	return make(Set[E], cap)
+// Set_ constructs a Set value.
+func Set_[E comparable](capacity int) Set[E] {
+	return make(Set[E], capacity)
 }
 
-// SetOf Create a Set[E] that contains the specified elements
+// SetOf constructs a container from the supplied elements.
 func SetOf[E comparable](es ...E) Set[E] {
 	s := make(map[E]Unit, len(es))
 	for _, e := range es {
@@ -23,17 +24,19 @@ func SetOf[E comparable](es ...E) Set[E] {
 	return s
 }
 
+// Iter returns an iterator over the shared source.
 func (s Set[E]) Iter() Iter[E] {
 	return Iter[E]{ts: s}
 }
 
-// ForEach Traverse the Set[E]
+// ForEach calls fn for each element.
 func (s Set[E]) ForEach(fn func(E)) {
 	for e := range s {
 		fn(e)
 	}
 }
 
+// ForEachWhile calls fn until it returns false or traversal ends.
 func (s Set[E]) ForEachWhile(fn func(E) bool) {
 	for e := range s {
 		if !fn(e) {
@@ -42,33 +45,33 @@ func (s Set[E]) ForEachWhile(fn func(E) bool) {
 	}
 }
 
-// Len Get the number of elements in the Set[E]
+// Len returns the number of elements.
 func (s Set[E]) Len() int {
 	return len(s)
 }
 
-// Empty Determine if the Set[E] is empty
+// Empty reports whether the container has no elements.
 func (s Set[E]) Empty() bool {
 	return len(s) == 0
 }
 
-// Insert Inserts an element into the Set[E]
+// Insert adds an element to the set.
 func (s Set[E]) Insert(element E) {
 	s[element] = Unit{}
 }
 
-// Remove Removes an element from the Set[E]
+// Remove removes an element from the set.
 func (s Set[E]) Remove(element E) {
 	delete(s, element)
 }
 
-// Contains Determines whether the Set[E] contains an element
+// Contains reports whether the element is present.
 func (s Set[E]) Contains(element E) bool {
 	_, ok := s[element]
 	return ok
 }
 
-// Or Find the union of two Set[E]
+// Or returns a new set containing the union.
 func (s Set[E]) Or(other Set[E]) Set[E] {
 	s0, s1 := s, other
 	// Select a larger Set[E] as a baseline
@@ -82,7 +85,7 @@ func (s Set[E]) Or(other Set[E]) Set[E] {
 	return s_
 }
 
-// And Find the intersection of two Set[E]
+// And returns a new set containing the intersection.
 func (s Set[E]) And(other Set[E]) Set[E] {
 	s0, s1 := s, other
 	// Choose a smaller Set[E] as the baseline for iteration
@@ -98,7 +101,7 @@ func (s Set[E]) And(other Set[E]) Set[E] {
 	return s_
 }
 
-// Sub Find the difference between two Set[E]
+// Sub returns a new set containing elements absent from other.
 func (s Set[E]) Sub(other Set[E]) Set[E] {
 	if s.Len() < other.Len()*2 {
 		// When the Set[E] is small, check them one by one
@@ -118,7 +121,7 @@ func (s Set[E]) Sub(other Set[E]) Set[E] {
 	return s_
 }
 
-// Xor Find the symmetrical difference between two Set[E]
+// Xor returns a new set containing the symmetric difference.
 func (s Set[E]) Xor(other Set[E]) Set[E] {
 	s0, s1 := s, other
 	// Select a larger Set[E] as a baseline
@@ -136,7 +139,7 @@ func (s Set[E]) Xor(other Set[E]) Set[E] {
 	return s_
 }
 
-// ToVec Convert a Set[E] to a Vec[E]
+// ToVec returns a new vector containing the elements; element copies are shallow.
 func (s Set[E]) ToVec() Vec[E] {
 	v := Vec_[E](len(s))
 	for e := range s {
@@ -145,28 +148,28 @@ func (s Set[E]) ToVec() Vec[E] {
 	return v
 }
 
-// Clear Empty the Set[E]
+// Clear removes all elements.
 func (s Set[E]) Clear() {
 	clear(s)
 }
 
-// AppendSelf Inserts an element into the Set[E] and returns self
+// AppendSelf adds an element and returns the updated container.
 func (s Set[E]) AppendSelf(element E) Set[E] {
 	s[element] = Unit{}
 	return s
 }
 
-// String Convert a Set[E] to a string
+// String returns a textual representation.
 func (s Set[E]) String() string {
 	return fmt.Sprintf("set%v", s.ToVec())
 }
 
-// MarshalJSON Implement JSON serialization
+// MarshalJSON encodes the value as JSON.
 func (s Set[E]) MarshalJSON() ([]byte, error) {
 	return json.Marshal(s.ToVec())
 }
 
-// UnmarshalJSON Implement JSON deserialization
+// UnmarshalJSON decodes JSON into the receiver.
 func (s *Set[E]) UnmarshalJSON(data []byte) error {
 	vec := Vec[E]{}
 	err := json.Unmarshal(data, &vec)

@@ -2,12 +2,12 @@ package ext
 
 import "time"
 
-// Actor model entity
+// Actor runs queued functions serially and restarts after a recovered task panic.
 type Actor struct {
 	ch chan func()
 }
 
-// Actor_ create a new Actor
+// Actor_ creates an actor with the specified queue capacity and panic handler.
 func Actor_(cap int, deferFn func(any)) Actor {
 	actor := Actor{make(chan func(), cap)}
 	go actor.receive(deferFn)
@@ -29,6 +29,7 @@ func (a Actor) receive(deferFn func(any)) {
 	}
 }
 
+// Launch queues fn, blocking while the queue is full.
 func (a Actor) Launch(fn func()) {
 	a.ch <- fn
 }
@@ -44,7 +45,7 @@ func (a Actor) Await[T any](fn func() T) Promise[T] {
 	return p
 }
 
-// Close the actor
+// Close closes the queue; queued tasks drain. Call once and coordinate with senders.
 func (a Actor) Close() {
 	close(a.ch)
 }

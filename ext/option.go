@@ -7,15 +7,18 @@ import (
 
 var _OptIsNoneErr = errors.New("option: value is none")
 
+// Opt holds an optional value; its zero value is none.
 type Opt[T any] struct {
 	v T
 	b bool
 }
 
+// Opt_ constructs an option using b as the presence flag.
 func Opt_[T any](t T, b bool) Opt[T] {
 	return Opt[T]{t, b}
 }
 
+// PtrToOpt copies the pointed-to value into an option, or returns none for nil.
 func PtrToOpt[T any](ptr *T) Opt[T] {
 	if ptr != nil {
 		return Some(*ptr)
@@ -23,26 +26,32 @@ func PtrToOpt[T any](ptr *T) Opt[T] {
 	return None[T]()
 }
 
+// Some constructs a present value.
 func Some[T any](t T) Opt[T] {
 	return Opt[T]{t, true}
 }
 
+// None returns an absent value.
 func None[T any]() Opt[T] {
 	return Opt[T]{}
 }
 
+// D returns the value and whether it is present.
 func (o Opt[T]) D() (T, bool) {
 	return o.v, o.b
 }
 
+// IsSome reports whether a value is present.
 func (o Opt[T]) IsSome() bool {
 	return o.b
 }
 
+// IsNone reports whether the value is none.
 func (o Opt[T]) IsNone() bool {
 	return !o.b
 }
 
+// ToVec returns a new vector containing the elements; element copies are shallow.
 func (o Opt[T]) ToVec() Vec[T] {
 	if o.IsSome() {
 		return VecOf(o.v)
@@ -50,7 +59,7 @@ func (o Opt[T]) ToVec() Vec[T] {
 	return Vec[T]{}
 }
 
-// Get if it is `none`, a panic will occur
+// Get returns the value or panics if none.
 func (o Opt[T]) Get() T {
 	if o.IsSome() {
 		return o.v
@@ -58,7 +67,7 @@ func (o Opt[T]) Get() T {
 	panic(_OptIsNoneErr)
 }
 
-// Get_ if it is `none`, return default value
+// Get_ returns the value, or the zero value if absent.
 func (o Opt[T]) Get_() T {
 	if o.IsSome() {
 		return o.v
@@ -66,6 +75,7 @@ func (o Opt[T]) Get_() T {
 	return *new(T)
 }
 
+// GetOr returns the value, or t if absent.
 func (o Opt[T]) GetOr(t T) T {
 	if o.IsSome() {
 		return o.v
@@ -73,6 +83,7 @@ func (o Opt[T]) GetOr(t T) T {
 	return t
 }
 
+// GetElse returns the value, or calls the fallback if absent.
 func (o Opt[T]) GetElse(fn func() T) T {
 	if o.IsSome() {
 		return o.v
@@ -80,12 +91,14 @@ func (o Opt[T]) GetElse(fn func() T) T {
 	return fn()
 }
 
+// Take returns the current option and resets it to none.
 func (o *Opt[T]) Take() Opt[T] {
 	o_ := *o
 	*o = None[T]()
 	return o_
 }
 
+// String returns a textual representation.
 func (o Opt[T]) String() string {
 	if o.IsSome() {
 		return fmt.Sprintf("some(%v)", o.v)
@@ -93,27 +106,32 @@ func (o Opt[T]) String() string {
 	return "none"
 }
 
-// NzOpt Non zero option
+// NzOpt treats the zero value of T as none.
 type NzOpt[T comparable] struct {
 	v T
 }
 
+// NzOpt_ constructs an option that treats the zero value as none.
 func NzOpt_[T comparable](t T) NzOpt[T] {
 	return NzOpt[T]{t}
 }
 
+// D returns the value and whether it is present.
 func (o NzOpt[T]) D() (T, bool) {
 	return o.v, o.v != *new(T)
 }
 
+// IsSome reports whether a value is present.
 func (o NzOpt[T]) IsSome() bool {
 	return o.v != *new(T)
 }
 
+// IsNone reports whether the value is none.
 func (o NzOpt[T]) IsNone() bool {
 	return o.v == *new(T)
 }
 
+// ToVec returns a new vector containing the elements; element copies are shallow.
 func (o NzOpt[T]) ToVec() Vec[T] {
 	if o.IsSome() {
 		return VecOf(o.v)
@@ -121,6 +139,7 @@ func (o NzOpt[T]) ToVec() Vec[T] {
 	return Vec[T]{}
 }
 
+// ToOpt returns the value as an option.
 func (o NzOpt[T]) ToOpt() Opt[T] {
 	if o.IsSome() {
 		return Some(o.v)
@@ -128,7 +147,7 @@ func (o NzOpt[T]) ToOpt() Opt[T] {
 	return None[T]()
 }
 
-// Get if it is `none`, a panic will occur
+// Get returns the value or panics if none.
 func (o NzOpt[T]) Get() T {
 	if o.IsSome() {
 		return o.v
@@ -136,6 +155,7 @@ func (o NzOpt[T]) Get() T {
 	panic(_OptIsNoneErr)
 }
 
+// GetOr returns the value, or t if absent.
 func (o NzOpt[T]) GetOr(t T) T {
 	if o.IsSome() {
 		return o.v
@@ -143,6 +163,7 @@ func (o NzOpt[T]) GetOr(t T) T {
 	return t
 }
 
+// GetElse returns the value, or calls the fallback if absent.
 func (o NzOpt[T]) GetElse(fn func() T) T {
 	if o.IsSome() {
 		return o.v
@@ -150,6 +171,7 @@ func (o NzOpt[T]) GetElse(fn func() T) T {
 	return fn()
 }
 
+// String returns a textual representation.
 func (o NzOpt[T]) String() string {
 	if o.IsSome() {
 		return fmt.Sprintf("some(%v)", o.v)

@@ -12,24 +12,31 @@ const (
 	_PromiseCompleted  = 2
 )
 
+// Promise is a copyable handle to a shared, single-assignment result. Use Promise_ to
+// initialize it.
+// Concurrent use is safe.
 type Promise[T any] struct {
 	*_PromisePin[T]
 }
 
+// _PromisePin keeps synchronization state shared when a Promise handle is copied.
 type _PromisePin[T any] struct {
 	waiter sync.WaitGroup
 	status atomic.Int32
 	result T
 }
 
+// Pending reports whether completion has not yet been claimed.
 func (p Promise[T]) Pending() bool {
 	return p.status.Load() == _PromisePending
 }
 
+// Completed reports whether the result has been published.
 func (p Promise[T]) Completed() bool {
 	return p.status.Load() == _PromiseCompleted
 }
 
+// Complete publishes v if it wins completion; it reports whether it won.
 func (p Promise[T]) Complete(v T) bool {
 	if p.status.CompareAndSwap(_PromisePending, _PromiseCompleting) {
 		p.result = v
@@ -40,6 +47,9 @@ func (p Promise[T]) Complete(v T) bool {
 	return false
 }
 
+// CompleteAfter schedules a completion attempt after d; only the winner runs fn.
+// The result is published after fn returns normally. Stopping the timer does not complete the
+// promise.
 func (p Promise[T]) CompleteAfter(d time.Duration, fn func() T) *time.Timer {
 	if fn == nil {
 		panic("promise: nil completion function")
@@ -63,6 +73,7 @@ func (p Promise[T]) Await() T {
 	return p.result
 }
 
+// TryGet returns the published result, or none while incomplete.
 func (p Promise[T]) TryGet() Opt[T] {
 	if p.status.Load() == _PromiseCompleted {
 		return Some(p.result)
@@ -70,6 +81,7 @@ func (p Promise[T]) TryGet() Opt[T] {
 	return None[T]()
 }
 
+// Promise_ constructs a Promise value.
 func Promise_[T any]() Promise[T] {
 	p := Promise[T]{&_PromisePin[T]{}}
 	p.waiter.Add(1)

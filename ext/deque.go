@@ -7,7 +7,8 @@ import (
 	"iter"
 )
 
-// Deque Define a generic ring queue
+// Deque is a ring buffer whose copies share mutable state. Use Deque_ to initialize it.
+// Concurrent use is unsafe.
 type Deque[E any] struct {
 	*_DequePin[E]
 }
@@ -18,11 +19,12 @@ type _DequePin[E any] struct {
 	tail int
 }
 
-// Deque_ Create a Deque[E] with a specified capacity
-func Deque_[E any](cap_ int) Deque[E] {
-	return Deque[E]{&_DequePin[E]{make([]E, 0, cap_), 0, 0}}
+// Deque_ creates an empty Deque with the specified capacity.
+func Deque_[E any](capacity int) Deque[E] {
+	return Deque[E]{&_DequePin[E]{make([]E, 0, capacity), 0, 0}}
 }
 
+// DequeOf constructs a container from the supplied elements.
 func DequeOf[E any](es ...E) Deque[E] {
 	d := Deque_[E](len(es))
 	for _, e := range es {
@@ -31,21 +33,22 @@ func DequeOf[E any](es ...E) Deque[E] {
 	return d
 }
 
+// Iter returns an iterator over the shared source.
 func (d Deque[E]) Iter() Iter[E] {
 	return Iter[E]{ts: d}
 }
 
-// Get Use index to retrieve elements
+// Get returns the element at index; it panics if out of range.
 func (d Deque[E]) Get(index int) E {
 	return d.data[d.realIndex(index)]
 }
 
-// Set Use index to set elements
+// Set replaces the element at index; it panics if out of range.
 func (d Deque[E]) Set(index int, value E) {
 	d.data[d.realIndex(index)] = value
 }
 
-// PushFront Add an element to the front
+// PushFront adds an element to the front.
 func (d Deque[E]) PushFront(value E) {
 	if d.Fill() {
 		d.grow()
@@ -58,7 +61,7 @@ func (d Deque[E]) PushFront(value E) {
 	d.head = head
 }
 
-// PushBack Add an element to the back
+// PushBack adds an element to the back.
 func (d Deque[E]) PushBack(value E) {
 	if d.Fill() {
 		d.grow()
@@ -71,7 +74,7 @@ func (d Deque[E]) PushBack(value E) {
 	d.tail = tail
 }
 
-// PopFront Pop elements from the front
+// PopFront removes the front element, or returns none if empty.
 func (d Deque[E]) PopFront() Opt[E] {
 	if d.Empty() {
 		return None[E]()
@@ -84,7 +87,7 @@ func (d Deque[E]) PopFront() Opt[E] {
 	return Some(value)
 }
 
-// PopBack Pop elements from the back
+// PopBack removes the back element, or returns none if empty.
 func (d Deque[E]) PopBack() Opt[E] {
 	if d.Empty() {
 		return None[E]()
@@ -97,7 +100,7 @@ func (d Deque[E]) PopBack() Opt[E] {
 	return Some(value)
 }
 
-// Front View the front element
+// Front returns the front element, or none if empty.
 func (d Deque[E]) Front() Opt[E] {
 	if d.Empty() {
 		return None[E]()
@@ -105,7 +108,7 @@ func (d Deque[E]) Front() Opt[E] {
 	return Some(d.data[d.head])
 }
 
-// Back View the back element
+// Back returns the back element, or none if empty.
 func (d Deque[E]) Back() Opt[E] {
 	if d.Empty() {
 		return None[E]()
@@ -113,7 +116,7 @@ func (d Deque[E]) Back() Opt[E] {
 	return Some(d.data[d.tail])
 }
 
-// ForEach Traverse the Deque[E]
+// ForEach calls fn for each element.
 func (d Deque[E]) ForEach(fn func(E)) {
 	if d.Empty() {
 		return
@@ -132,6 +135,7 @@ func (d Deque[E]) ForEach(fn func(E)) {
 	}
 }
 
+// ForEachWhile calls fn until it returns false or traversal ends.
 func (d Deque[E]) ForEachWhile(fn func(E) bool) {
 	if d.Empty() {
 		return
@@ -156,6 +160,7 @@ func (d Deque[E]) ForEachWhile(fn func(E) bool) {
 	}
 }
 
+// ToSeq returns a sequence over the current elements.
 func (d Deque[E]) ToSeq() iter.Seq[E] {
 	if d.Empty() {
 		return func(func(E) bool) {}
@@ -183,6 +188,7 @@ func (d Deque[E]) ToSeq() iter.Seq[E] {
 	}
 }
 
+// ToSeq2 returns an index-value sequence over the current elements.
 func (d Deque[E]) ToSeq2() iter.Seq2[int, E] {
 	if d.Empty() {
 		return func(func(int, E) bool) {}
@@ -211,7 +217,7 @@ func (d Deque[E]) ToSeq2() iter.Seq2[int, E] {
 	}
 }
 
-// ToVec Convert a Deque[E] to a Vec[E]
+// ToVec returns a new vector containing the elements; element copies are shallow.
 func (d Deque[E]) ToVec() Vec[E] {
 	if d.Empty() {
 		return Vec[E]{}
@@ -226,54 +232,59 @@ func (d Deque[E]) ToVec() Vec[E] {
 	return data
 }
 
-// Len Get the number of elements in the Deque[E]
+// Len returns the number of elements.
 func (d Deque[E]) Len() int {
 	if d.Empty() {
 		return 0
 	}
-	len_ := d.tail - d.head + 1
-	if len_ <= 0 {
-		len_ += d.Cap()
+	length := d.tail - d.head + 1
+	if length <= 0 {
+		length += d.Cap()
 	}
-	return len_
+	return length
 }
 
+// Cap returns the storage capacity.
 func (d Deque[E]) Cap() int {
 	return cap(d.data)
 }
 
+// Fill reports whether the ring buffer has reached capacity.
 func (d Deque[E]) Fill() bool {
 	return d.Len() == d.Cap()
 }
 
+// Empty reports whether the container has no elements.
 func (d Deque[E]) Empty() bool {
 	return len(d.data) == 0
 }
 
+// AppendSelf adds an element and returns the updated container.
 func (d Deque[E]) AppendSelf(e E) Deque[E] {
 	d.PushBack(e)
 	return d
 }
 
+// String returns a textual representation.
 func (d Deque[E]) String() string {
 	return fmt.Sprintf("deque%v", d.ToVec())
 }
 
-func change(index, cap_, change int) int {
+func change(index, capacity, change int) int {
 	index += change
 	if index < 0 {
-		index += cap_
-	} else if index >= cap_ {
-		index -= cap_
+		index += capacity
+	} else if index >= capacity {
+		index -= capacity
 	}
 	return index
 }
 
 func (d Deque[E]) grow() {
-	cap_ := d.Cap()
-	if cap_ > 0 {
-		data := make([]E, cap_*2)
-		len_ := d.Len()
+	capacity := d.Cap()
+	if capacity > 0 {
+		data := make([]E, capacity*2)
+		length := d.Len()
 		if d.head > d.tail {
 			headData := d.data[d.head:]
 			copy(data, headData)
@@ -284,7 +295,7 @@ func (d Deque[E]) grow() {
 			d.data = data
 		}
 		d.head = 0
-		d.tail = len_ - 1
+		d.tail = length - 1
 	} else {
 		d.data = make([]E, 1)
 	}
@@ -313,24 +324,24 @@ func (d Deque[E]) clearLen() bool {
 }
 
 func (d Deque[E]) realIndex(index int) int {
-	len_ := d.Len()
-	if index < 0 || index >= len_ {
+	length := d.Len()
+	if index < 0 || index >= length {
 		panic(errors.New("index out of range"))
 	}
 	index += d.head
-	cap_ := d.Cap()
-	if index >= cap_ {
-		index -= cap_
+	capacity := d.Cap()
+	if index >= capacity {
+		index -= capacity
 	}
 	return index
 }
 
-// MarshalJSON Implement JSON serialization
+// MarshalJSON encodes the value as JSON.
 func (d Deque[E]) MarshalJSON() ([]byte, error) {
 	return json.Marshal(d.ToVec())
 }
 
-// UnmarshalJSON Implement JSON deserialization
+// UnmarshalJSON decodes JSON into the receiver.
 func (d *Deque[E]) UnmarshalJSON(data []byte) error {
 	vec := Vec[E]{}
 	err := json.Unmarshal(data, &vec)

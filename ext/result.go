@@ -21,6 +21,7 @@ type Res[T any] struct {
 	v any
 }
 
+// IsOk reports whether the result contains a successful value.
 func (r Res[T]) IsOk() bool {
 	if _, ok := r.v.(error); ok {
 		return false
@@ -29,14 +30,17 @@ func (r Res[T]) IsOk() bool {
 	return b
 }
 
+// IsErr reports whether the result is an error or none.
 func (r Res[T]) IsErr() bool {
 	return !r.IsOk()
 }
 
+// IsNone reports whether the value is none.
 func (r Res[T]) IsNone() bool {
 	return r.v == nil
 }
 
+// ToOpt returns the value as an option.
 func (r Res[T]) ToOpt() Opt[T] {
 	if r.IsOk() {
 		return Some(r.v.(T))
@@ -44,6 +48,7 @@ func (r Res[T]) ToOpt() Opt[T] {
 	return None[T]()
 }
 
+// Get returns the successful value or panics with the failure or none error.
 func (r Res[T]) Get() T {
 	switch v := r.v.(type) {
 	case error:
@@ -57,6 +62,7 @@ func (r Res[T]) Get() T {
 	}
 }
 
+// Get_ returns the value, or the zero value if absent.
 func (r Res[T]) Get_() T {
 	if r.IsOk() {
 		return r.v.(T)
@@ -64,6 +70,7 @@ func (r Res[T]) Get_() T {
 	return *new(T)
 }
 
+// GetOr returns the value, or t if absent.
 func (r Res[T]) GetOr(t T) T {
 	if r.IsOk() {
 		return r.v.(T)
@@ -71,6 +78,7 @@ func (r Res[T]) GetOr(t T) T {
 	return t
 }
 
+// GetElse returns the value, or calls the fallback if absent.
 func (r Res[T]) GetElse(fn func() T) T {
 	if r.IsOk() {
 		return r.v.(T)
@@ -78,6 +86,7 @@ func (r Res[T]) GetElse(fn func() T) T {
 	return fn()
 }
 
+// Err returns the failure, the none error, or the ok sentinel error.
 func (r Res[T]) Err() error {
 	switch v := r.v.(type) {
 	case error:
@@ -89,6 +98,7 @@ func (r Res[T]) Err() error {
 	}
 }
 
+// Call calls fn only for a successful result and returns the result.
 func (r Res[T]) Call(fn func(T)) Res[T] {
 	if r.IsOk() {
 		fn(r.v.(T))
@@ -96,6 +106,7 @@ func (r Res[T]) Call(fn func(T)) Res[T] {
 	return r
 }
 
+// ErrCall calls fn for an error or none and returns the result.
 func (r Res[T]) ErrCall(fn func(err error)) Res[T] {
 	switch v := r.v.(type) {
 	case error:
@@ -108,6 +119,8 @@ func (r Res[T]) ErrCall(fn func(err error)) Res[T] {
 	return r
 }
 
+// D returns the successful value and nil, or the zero value and an error; none returns the none
+// sentinel.
 func (r Res[T]) D() (T, error) {
 	switch v := r.v.(type) {
 	case error:
@@ -119,6 +132,8 @@ func (r Res[T]) D() (T, error) {
 	}
 }
 
+// Res_ constructs a result from a value and error; a non-nil error takes precedence after value
+// validation.
 func Res_[T any](t T, e error) Res[T] {
 	if _, ok := any(t).(error); ok {
 		panic(_ResBadValueErr)
@@ -129,6 +144,7 @@ func Res_[T any](t T, e error) Res[T] {
 	return Res[T]{e}
 }
 
+// ResUnit returns a unit success when e is nil, or an error result.
 func ResUnit(e error) Res[Unit] {
 	if e == nil {
 		return Res[Unit]{Unit{}}
@@ -136,6 +152,8 @@ func ResUnit(e error) Res[Unit] {
 	return Res[Unit]{e}
 }
 
+// ResOpt constructs an error, successful value, or none according to e and b after value
+// validation.
 func ResOpt[T any](t T, b bool, e error) Res[T] {
 	if _, ok := any(t).(error); ok {
 		panic(_ResBadValueErr)
@@ -149,6 +167,7 @@ func ResOpt[T any](t T, b bool, e error) Res[T] {
 	return Res[T]{nil}
 }
 
+// ResOk constructs a success and panics if t implements error.
 func ResOk[T any](t T) Res[T] {
 	if _, ok := any(t).(error); ok {
 		panic(_ResBadValueErr)
@@ -156,6 +175,7 @@ func ResOk[T any](t T) Res[T] {
 	return Res[T]{t}
 }
 
+// ResErr constructs an error result, substituting a default error when e is nil.
 func ResErr[T any](e error) Res[T] {
 	if e == nil {
 		e = _ResDefaultErr
@@ -163,21 +183,24 @@ func ResErr[T any](e error) Res[T] {
 	return Res[T]{e}
 }
 
+// ResNone returns a none result.
 func ResNone[T any]() Res[T] {
 	return Res[T]{nil}
 }
 
+// Map maps a successful value and propagates errors and none.
 func (r Res[T]) Map[R any](fn func(T) Res[R]) Res[R] {
 	if r.IsNone() {
 		return ResNone[R]()
 	}
-	if t, e := r.D(); e != nil {
+	t, e := r.D()
+	if e != nil {
 		return ResErr[R](e)
-	} else {
-		return fn(t)
 	}
+	return fn(t)
 }
 
+// To propagates errors and none to another result type; it panics on success.
 func (r Res[T]) To[R any]() Res[R] {
 	if r.IsNone() {
 		return ResNone[R]()
@@ -188,6 +211,7 @@ func (r Res[T]) To[R any]() Res[R] {
 	panic(_ResDefaultErr)
 }
 
+// ResTry runs fn and converts recovered panics into error results.
 func ResTry[T any](fn func() T) (res Res[T]) {
 	defer func() {
 		switch r := recover().(type) {

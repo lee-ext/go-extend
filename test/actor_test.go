@@ -2,9 +2,10 @@ package test
 
 import (
 	"fmt"
-	"github.com/lee-ext/go-extend/ext"
 	"testing"
 	"time"
+
+	"github.com/lee-ext/go-extend/ext"
 )
 
 func TestActor(t *testing.T) {

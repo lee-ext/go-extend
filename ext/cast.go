@@ -1,8 +1,6 @@
 package ext
 
-import (
-	"unsafe"
-)
+import "unsafe"
 
 // UnsafeCast reinterprets a value as another type of the same size.
 // Callers must ensure compatible alignment, memory layout, and pointer semantics.
@@ -14,18 +12,19 @@ func UnsafeCast[R, T any](t T) (r R) {
 	return
 }
 
-// BytesCastStr Avoid unsafe conversions that cause memory copies.
+// BytesCastStr returns a string borrowing bytes. Keep the buffer unchanged and unreused for the
+// string lifetime; synchronize concurrent access.
 func BytesCastStr(bytes Bytes) string {
 	return unsafe.String(unsafe.SliceData(bytes), len(bytes))
 }
 
-// StrCastBytes returns a byte slice sharing the string's memory without copying.
-// The returned slice must not be modified.
+// StrCastBytes returns a read-only view of str. Keep it read-only for its entire lifetime,
+// including concurrent access.
 func StrCastBytes(str string) Bytes {
 	return unsafe.Slice(unsafe.StringData(str), len(str))
 }
 
-// BytesCastNumber Big-endian conversion
+// BytesCastNumber decodes a big-endian number and panics if bytes is too short.
 func BytesCastNumber[T Number](bytes []byte) T {
 	t := *new(T)
 	size := unsafe.Sizeof(t)
@@ -42,7 +41,7 @@ func BytesCastNumber[T Number](bytes []byte) T {
 	return t
 }
 
-// BytesCastNumberLe Little-endian conversion
+// BytesCastNumberLe decodes a little-endian number and panics if bytes is too short.
 func BytesCastNumberLe[T Number](bytes []byte) T {
 	t := *new(T)
 	size := unsafe.Sizeof(t)

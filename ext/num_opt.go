@@ -8,12 +8,14 @@ import (
 	"unsafe"
 )
 
-var _UnmarshalJsonNilPtrErr = errors.New("UnmarshalJSON on nil pointer")
+var _UnmarshalJSONNilPtrErr = errors.New("UnmarshalJSON on nil pointer")
 
+// OptU encodes none as zero and a present value as value+1. The maximum value is reserved.
 type OptU[T uint | uint8 | uint16 | uint32 | uint64] struct {
 	u T
 }
 
+// OptU_ constructs a compact unsigned option using b as the presence flag.
 func OptU_[T uint | uint8 | uint16 | uint32 | uint64](u T, b bool) OptU[T] {
 	o := OptU[T]{}
 	if b {
@@ -22,22 +24,26 @@ func OptU_[T uint | uint8 | uint16 | uint32 | uint64](u T, b bool) OptU[T] {
 	return o
 }
 
+// IsSome reports whether a value is present.
 func (o OptU[T]) IsSome() bool {
 	return o.u > 0
 }
 
+// IsNone reports whether the value is none.
 func (o OptU[T]) IsNone() bool {
 	return !o.IsSome()
 }
 
+// Set stores a present value using the compact encoding.
 func (o *OptU[T]) Set(u T) {
-	(*o).u = u + 1
+	o.u = u + 1
 }
 
 func (o OptU[T]) get() T {
 	return o.u - 1
 }
 
+// Get returns the value or panics if none.
 func (o OptU[T]) Get() T {
 	if o.IsSome() {
 		return o.get()
@@ -45,7 +51,7 @@ func (o OptU[T]) Get() T {
 	panic(errors.New("option is none"))
 }
 
-// Get_ if it's none, it will return the zero value
+// Get_ returns the value, or the zero value if absent.
 func (o OptU[T]) Get_() T {
 	if o.IsSome() {
 		return o.get()
@@ -53,6 +59,7 @@ func (o OptU[T]) Get_() T {
 	return T(0)
 }
 
+// GetOr returns the value, or t if absent.
 func (o OptU[T]) GetOr(t T) T {
 	if o.IsSome() {
 		return o.get()
@@ -60,6 +67,7 @@ func (o OptU[T]) GetOr(t T) T {
 	return t
 }
 
+// GetElse returns the value, or calls the fallback if absent.
 func (o OptU[T]) GetElse(f func() T) T {
 	if o.IsSome() {
 		return o.get()
@@ -67,7 +75,7 @@ func (o OptU[T]) GetElse(f func() T) T {
 	return f()
 }
 
-// MarshalJSON returns m as the JSON encoding of m.
+// MarshalJSON encodes the value as JSON.
 func (o OptU[T]) MarshalJSON() ([]byte, error) {
 	if o.IsSome() {
 		return []byte(intToStr[T](o.get())), nil
@@ -75,10 +83,10 @@ func (o OptU[T]) MarshalJSON() ([]byte, error) {
 	return []byte("null"), nil
 }
 
-// UnmarshalJSON sets *m to a copy of data.
+// UnmarshalJSON decodes a number; null leaves the current value unchanged.
 func (o *OptU[T]) UnmarshalJSON(data []byte) error {
 	if o == nil {
-		return _UnmarshalJsonNilPtrErr
+		return _UnmarshalJSONNilPtrErr
 	}
 	str := string(data)
 	if str != "null" {
@@ -86,11 +94,12 @@ func (o *OptU[T]) UnmarshalJSON(data []byte) error {
 		if err != nil {
 			return err
 		}
-		(*o).u = u + 1
+		o.u = u + 1
 	}
 	return nil
 }
 
+// String returns a textual representation.
 func (o OptU[T]) String() string {
 	if o.IsSome() {
 		return fmt.Sprintf("some(%v)", o.get())
@@ -98,10 +107,12 @@ func (o OptU[T]) String() string {
 	return "none"
 }
 
+// OptI encodes none as zero by shifting nonpositive values. The minimum value is reserved.
 type OptI[T int | int8 | int16 | int32 | int64] struct {
 	i T
 }
 
+// OptI_ constructs a compact signed option using b as the presence flag.
 func OptI_[T int | int8 | int16 | int32 | int64](i T, b bool) OptI[T] {
 	o := OptI[T]{}
 	if b {
@@ -110,19 +121,22 @@ func OptI_[T int | int8 | int16 | int32 | int64](i T, b bool) OptI[T] {
 	return o
 }
 
+// IsSome reports whether a value is present.
 func (o OptI[T]) IsSome() bool {
 	return o.i != 0
 }
 
+// IsNone reports whether the value is none.
 func (o OptI[T]) IsNone() bool {
 	return !o.IsSome()
 }
 
+// Set stores a present value using the compact encoding.
 func (o *OptI[T]) Set(i T) {
 	if i <= 0 {
 		i -= 1
 	}
-	(*o).i = i
+	o.i = i
 }
 
 func (o OptI[T]) get() T {
@@ -132,6 +146,7 @@ func (o OptI[T]) get() T {
 	return o.i
 }
 
+// Get returns the value or panics if none.
 func (o OptI[T]) Get() T {
 	if o.IsSome() {
 		return o.get()
@@ -139,7 +154,7 @@ func (o OptI[T]) Get() T {
 	panic(errors.New("option is none"))
 }
 
-// Get_ if it's none, it will return the zero value
+// Get_ returns the value, or the zero value if absent.
 func (o OptI[T]) Get_() T {
 	if o.IsSome() {
 		return o.get()
@@ -147,6 +162,7 @@ func (o OptI[T]) Get_() T {
 	return T(0)
 }
 
+// GetOr returns the value, or t if absent.
 func (o OptI[T]) GetOr(t T) T {
 	if o.IsSome() {
 		return o.get()
@@ -154,6 +170,7 @@ func (o OptI[T]) GetOr(t T) T {
 	return t
 }
 
+// GetElse returns the value, or calls the fallback if absent.
 func (o OptI[T]) GetElse(f func() T) T {
 	if o.IsSome() {
 		return o.get()
@@ -161,7 +178,7 @@ func (o OptI[T]) GetElse(f func() T) T {
 	return f()
 }
 
-// MarshalJSON returns m as the JSON encoding of m.
+// MarshalJSON encodes the value as JSON.
 func (o OptI[T]) MarshalJSON() ([]byte, error) {
 	if o.IsSome() {
 		return []byte(intToStr[T](o.get())), nil
@@ -169,10 +186,10 @@ func (o OptI[T]) MarshalJSON() ([]byte, error) {
 	return []byte("null"), nil
 }
 
-// UnmarshalJSON sets *m to a copy of data.
+// UnmarshalJSON decodes a number; null leaves the current value unchanged.
 func (o *OptI[T]) UnmarshalJSON(data []byte) error {
 	if o == nil {
-		return _UnmarshalJsonNilPtrErr
+		return _UnmarshalJSONNilPtrErr
 	}
 	str := string(data)
 	if str != "null" {
@@ -185,6 +202,7 @@ func (o *OptI[T]) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// String returns a textual representation.
 func (o OptI[T]) String() string {
 	if o.IsSome() {
 		return fmt.Sprintf("some(%v)", o.get())
@@ -192,10 +210,13 @@ func (o OptI[T]) String() string {
 	return "none"
 }
 
+// OptF encodes none as positive zero and a present positive zero as negative zero.
+// A negative-zero input becomes none.
 type OptF[T float32 | float64] struct {
 	f T
 }
 
+// OptF_ constructs a compact floating-point option using b as the presence flag.
 func OptF_[T float32 | float64](f T, b bool) OptF[T] {
 	o := OptF[T]{}
 	if b {
@@ -204,10 +225,12 @@ func OptF_[T float32 | float64](f T, b bool) OptF[T] {
 	return o
 }
 
+// Opt converts to a regular option; it panics if none.
 func (o OptF[T]) Opt() Opt[T] {
 	return Opt_(o.Get(), o.IsSome())
 }
 
+// IsSome reports whether a value is present.
 func (o OptF[T]) IsSome() bool {
 	if o.f != 0 {
 		return true
@@ -222,15 +245,17 @@ func (o OptF[T]) IsSome() bool {
 	}
 }
 
+// IsNone reports whether the value is none.
 func (o OptF[T]) IsNone() bool {
 	return !o.IsSome()
 }
 
+// Set stores a present value using the compact encoding.
 func (o *OptF[T]) Set(f T) {
 	if f == 0 {
 		f = -f
 	}
-	(*o).f = f
+	o.f = f
 }
 
 func (o OptF[T]) get() T {
@@ -240,6 +265,7 @@ func (o OptF[T]) get() T {
 	return o.f
 }
 
+// Get returns the value or panics if none.
 func (o OptF[T]) Get() T {
 	if o.IsSome() {
 		return o.get()
@@ -247,7 +273,7 @@ func (o OptF[T]) Get() T {
 	panic(errors.New("option is none"))
 }
 
-// Get_ if it's none, it will return the zero value
+// Get_ returns the value, or the zero value if absent.
 func (o OptF[T]) Get_() T {
 	if o.IsSome() {
 		return o.get()
@@ -255,6 +281,7 @@ func (o OptF[T]) Get_() T {
 	return T(0)
 }
 
+// GetOr returns the value, or t if absent.
 func (o OptF[T]) GetOr(t T) T {
 	if o.IsSome() {
 		return o.get()
@@ -262,6 +289,7 @@ func (o OptF[T]) GetOr(t T) T {
 	return t
 }
 
+// GetElse returns the value, or calls the fallback if absent.
 func (o OptF[T]) GetElse(f func() T) T {
 	if o.IsSome() {
 		return o.f
@@ -269,7 +297,7 @@ func (o OptF[T]) GetElse(f func() T) T {
 	return f()
 }
 
-// MarshalJSON returns m as the JSON encoding of m.
+// MarshalJSON encodes the value as JSON.
 func (o OptF[T]) MarshalJSON() ([]byte, error) {
 	if o.IsSome() {
 		return []byte(floatToStr(o.f)), nil
@@ -277,10 +305,10 @@ func (o OptF[T]) MarshalJSON() ([]byte, error) {
 	return []byte("null"), nil
 }
 
-// UnmarshalJSON sets *m to a copy of data.
+// UnmarshalJSON decodes a number; null leaves the current value unchanged.
 func (o *OptF[T]) UnmarshalJSON(data []byte) error {
 	if o == nil {
-		return _UnmarshalJsonNilPtrErr
+		return _UnmarshalJSONNilPtrErr
 	}
 	str := string(data)
 	if str != "null" {
@@ -293,6 +321,7 @@ func (o *OptF[T]) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// String returns a textual representation.
 func (o OptF[T]) String() string {
 	if o.IsSome() {
 		return fmt.Sprintf("some(%v)", o.get())
