@@ -117,30 +117,10 @@ func TestIterEmptyPipelines(t *testing.T) {
 	}
 }
 
-func TestIterChannelConsumption(t *testing.T) {
-	ch := Chan_[int](4)
-	for _, v := range []int{1, 2, 3, 4} {
-		ch.Send(v)
-	}
-	ch.Close()
-	var got []int
-	ch.Iter().Filter(func(v int) bool { return v%2 == 0 }).ForEachWhile(func(v int) bool {
-		got = append(got, v)
-		return false
-	})
-	if !slices.Equal(got, []int{2}) {
-		t.Fatalf("first traversal = %v", got)
-	}
-	if rest := ch.Iter().Collect(Vec_[int]); !slices.Equal(rest, []int{3, 4}) {
-		t.Fatalf("early stop consumed extra channel values: %v", rest)
-	}
-}
-
 func TestIterFlattenRetainsSource(t *testing.T) {
 	groups := VecOf(VecOf(1, 2), VecOf(3))
 	flat := groups.Iter().Flatten[Vec[int]]()
-	// Replacing an inner slice of equal length remains visible: Flatten must not
-	// copy the outer collection merely to support consuming channel sources.
+	// Traversal observes any replacement in the shared outer collection.
 	groups[0] = VecOf(4, 5)
 	if got := flat.Collect(Vec_[int]); !slices.Equal(got, []int{4, 5, 3}) {
 		t.Fatalf("Flatten cached outer collection: %v", got)

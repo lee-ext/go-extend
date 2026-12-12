@@ -1,22 +1,17 @@
 package ext
 
-// Chan is a bidirectional channel with collection helpers.
+// Chan is a bidirectional channel with send and receive helpers.
 type Chan[E any] chan E
 
-// Sender is a send-only channel with collection helpers.
+// Sender is a send-only channel.
 type Sender[E any] chan<- E
 
-// Receiver is a receive-only channel with collection helpers.
+// Receiver is a receive-only channel.
 type Receiver[E any] <-chan E
 
 // Chan_ creates an empty Chan with the specified capacity.
 func Chan_[E any](capacity int) Chan[E] {
 	return make(chan E, capacity)
-}
-
-// Iter returns an iterator over the shared source.
-func (c Chan[E]) Iter() Iter[E] {
-	return Iter[E]{ts: c}
 }
 
 // Split returns send-only and receive-only handles to the same channel.
@@ -55,7 +50,7 @@ func (c Chan[E]) Full() bool {
 	return len(c) == cap(c)
 }
 
-// Empty reports whether the container has no elements.
+// Empty reports whether the channel has no buffered elements.
 func (c Chan[E]) Empty() bool {
 	return len(c) == 0
 }
@@ -63,12 +58,6 @@ func (c Chan[E]) Empty() bool {
 // Close closes the channel. Call once and coordinate with concurrent senders.
 func (c Chan[E]) Close() {
 	close(c)
-}
-
-// AppendSelf adds an element and returns the updated container.
-func (c Chan[E]) AppendSelf(element E) Chan[E] {
-	c <- element
-	return c
 }
 
 // Recv receives a value, or none after the channel is closed and drained.
@@ -84,22 +73,6 @@ func (c Chan[E]) TryRecv() Opt[E] {
 		return Opt_(e, b)
 	default:
 		return None[E]()
-	}
-}
-
-// ForEach receives values until the channel is closed and drained.
-func (c Chan[E]) ForEach(fn func(E)) {
-	for e := range c {
-		fn(e)
-	}
-}
-
-// ForEachWhile receives values until fn returns false or the channel is closed and drained.
-func (c Chan[E]) ForEachWhile(fn func(E) bool) {
-	for e := range c {
-		if !fn(e) {
-			return
-		}
 	}
 }
 
@@ -133,7 +106,7 @@ func (c Sender[E]) Full() bool {
 	return len(c) == cap(c)
 }
 
-// Empty reports whether the container has no elements.
+// Empty reports whether the channel has no buffered elements.
 func (c Sender[E]) Empty() bool {
 	return len(c) == 0
 }
@@ -141,17 +114,6 @@ func (c Sender[E]) Empty() bool {
 // Close closes the channel. Call once and coordinate with concurrent senders.
 func (c Sender[E]) Close() {
 	close(c)
-}
-
-// AppendSelf adds an element and returns the updated container.
-func (c Sender[E]) AppendSelf(element E) Sender[E] {
-	c <- element
-	return c
-}
-
-// Iter returns an iterator over the shared source.
-func (c Receiver[E]) Iter() Iter[E] {
-	return Iter[E]{ts: c}
 }
 
 // Recv receives a value, or none after the channel is closed and drained.
@@ -205,22 +167,6 @@ func (c Receiver[E]) TryRecv() RecvRes[E] {
 	}
 }
 
-// ForEach receives values until the channel is closed and drained.
-func (c Receiver[E]) ForEach(fn func(E)) {
-	for e := range c {
-		fn(e)
-	}
-}
-
-// ForEachWhile receives values until fn returns false or the channel is closed and drained.
-func (c Receiver[E]) ForEachWhile(fn func(E) bool) {
-	for e := range c {
-		if !fn(e) {
-			return
-		}
-	}
-}
-
 // Len returns the number of buffered elements.
 func (c Receiver[E]) Len() int {
 	return len(c)
@@ -236,7 +182,7 @@ func (c Receiver[E]) Full() bool {
 	return len(c) == cap(c)
 }
 
-// Empty reports whether the container has no elements.
+// Empty reports whether the channel has no buffered elements.
 func (c Receiver[E]) Empty() bool {
 	return len(c) == 0
 }

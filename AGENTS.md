@@ -19,6 +19,7 @@
 ## Style
 
 - Run `gofmt`; group standard-library imports separately from module imports.
+- Use `encoding/json/v2` for JSON and `encoding/json/jsontext` for streaming hooks.
 - Use concise English Go doc comments beginning with the declaration name. Explain state, ownership, side effects, and exceptional behavior where relevant.
 - Keep existing public names, including constructors ending in `_`, `D` destructuring methods, and `Get_` zero-value accessors.
 - Start underscore-prefixed private types, constants, and package variables with a capital letter, such as `_ResBadValueErr`. Use lower camel case for local helpers and variables.
@@ -33,7 +34,8 @@
 - `Promise` copies share state. Concurrent completion attempts select one winner. Multiple waiters can read the published result. `CompleteAfter` claims completion before evaluating its callback; cancellation of the underlying task belongs to the caller.
 - `Actor` executes tasks serially. A task panic can leave its result promise incomplete. Coordinate `Close` with senders.
 - Collection mutation requires caller synchronization. `Pool` is safe for concurrent use and must not be copied after first use.
-- `Iter.Len` is a hint and `Empty` can be conservative. Channel traversal consumes values. `Flatten` requires a repeatable outer source; inspect eager and lazy paths before changing traversal.
+- `Iter.Len` is a hint and `Empty` can be conservative. `Flatten` requires a repeatable outer source. Inspect eager and lazy paths before changing traversal.
+- Consume `Chan` and `Receiver` with `range` or receive operations. Send values with `Send`, `TrySend`, or a send expression.
 
 ## Memory and Binary Data
 

@@ -1,10 +1,15 @@
 package ext
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"math/rand/v2"
 	"slices"
+	"sort"
 )
+
+var _VecByteArrayErr = errors.New("vec: expected a base64 string or an empty array for a byte vector")
 
 // Vec is a slice-backed vector. Copies share the backing array.
 // Concurrent use is unsafe.
@@ -222,7 +227,7 @@ func (v Vec[E]) MinFunc(cmp func(a, b E) int) E {
 	return slices.MinFunc(v, cmp)
 }
 
-// RevVec provides reverse traversal, indexed access, endpoints, and JSON for a shared vector.
+// RevVec provides reverse traversal, indexed access, search, endpoints, and JSON for a shared vector.
 // Concurrent use is unsafe.
 type RevVec[E any] struct {
 	Vec[E]
@@ -273,6 +278,37 @@ func (v RevVec[E]) Get(index int) Opt[E] {
 	return v.Vec.Get(v.Len() - index - 1)
 }
 
+// IndexFunc returns the first matching index in reverse view order, or -1.
+func (v RevVec[E]) IndexFunc(f func(E) bool) int {
+	length := v.Len()
+	for index := range length {
+		if f(v.Vec[length-1-index]) {
+			return index
+		}
+	}
+	return -1
+}
+
+// IsSortedFunc reports whether the reverse view is sorted according to cmp.
+func (v RevVec[E]) IsSortedFunc(cmp func(a, b E) int) bool {
+	for i := v.Len() - 1; i > 0; i-- {
+		if cmp(v.Vec[i], v.Vec[i-1]) > 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// BinarySearchFunc searches the reverse view, which must be sorted according to cmp.
+// It returns the first matching index or the insertion index in view order.
+func (v RevVec[E]) BinarySearchFunc(target E, cmp func(a, b E) int) (int, bool) {
+	length := v.Len()
+	index := sort.Search(length, func(i int) bool {
+		return cmp(v.Vec[length-1-i], target) >= 0
+	})
+	return index, index < length && cmp(v.Vec[length-1-index], target) == 0
+}
+
 // First returns the first element in reverse order, or none if empty.
 func (v RevVec[E]) First() Opt[E] {
 	return v.Vec.Last()
@@ -288,6 +324,17 @@ func (v RevVec[E]) MarshalJSON() ([]byte, error) {
 	reversed := v.Vec.Clone()
 	reversed.Reverse()
 	return reversed.MarshalJSON()
+}
+
+// UnmarshalJSONFrom reads elements in view order and replaces the backing vector.
+func (v *RevVec[E]) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var values Vec[E]
+	if err := json.UnmarshalDecode(dec, &values); err != nil {
+		return err
+	}
+	values.Reverse()
+	v.Vec = values
+	return nil
 }
 
 // IdxVec traverses a shared vector as index-value pairs.
@@ -331,12 +378,29 @@ func (v IdxVec[E]) Empty() bool {
 	return v.Vec.Empty()
 }
 
-// MarshalJSON encodes nil slices as [] and other slices as JSON arrays.
+// MarshalJSON uses the JSON representation of the underlying slice, including base64 for bytes.
 func (v Vec[E]) MarshalJSON() ([]byte, error) {
-	if v == nil {
-		return []byte("[]"), nil
-	}
 	return json.Marshal([]E(v))
+}
+
+// UnmarshalJSONFrom reads a legacy empty array as a nil byte vector.
+// Other values use the default JSON slice decoder.
+func (v *Vec[E]) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	if _, isByteVector := any(v).(*Vec[byte]); !isByteVector || dec.PeekKind() != jsontext.KindBeginArray {
+		return errors.ErrUnsupported
+	}
+	if _, err := dec.ReadToken(); err != nil {
+		return err
+	}
+	end, err := dec.ReadToken()
+	if err != nil {
+		return err
+	}
+	if end.Kind() != jsontext.KindEndArray {
+		return _VecByteArrayErr
+	}
+	*v = nil
+	return nil
 }
 
 // D returns the shared mutable slice; it remains shared until either side reallocates.

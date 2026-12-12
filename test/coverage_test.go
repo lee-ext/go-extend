@@ -108,32 +108,6 @@ func TestCmpVecMutate(t *testing.T) {
 	}
 }
 
-func TestReceiverForEach(t *testing.T) {
-	c := Chan_[int](3)
-	for i := range 3 {
-		c.Send(i)
-	}
-	c.Close()
-	_, rx := c.Split()
-	var got []int
-	rx.ForEach(func(i int) { got = append(got, i) })
-	if !slices.Equal(got, []int{0, 1, 2}) {
-		t.Errorf("Receiver.ForEach = %v", got)
-	}
-
-	c2 := Chan_[int](5)
-	for i := range 5 {
-		c2.Send(i)
-	}
-	c2.Close()
-	_, rx2 := c2.Split()
-	count := 0
-	rx2.ForEachWhile(func(int) bool { count++; return count < 2 })
-	if count != 2 {
-		t.Errorf("Receiver.ForEachWhile count = %d", count)
-	}
-}
-
 func TestMapWhile(t *testing.T) {
 	src := VecOf(1, 2, 3, 0, 4)
 	// stops at the first None

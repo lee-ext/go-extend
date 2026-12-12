@@ -221,6 +221,10 @@ func TestRevVecEndpointsAndJSON(t *testing.T) {
 	if !slices.Equal(v, []int{1, 9, 3}) {
 		t.Errorf("Marshal changed source: %v", v)
 	}
+	var decoded RevVec[int]
+	if err := json.Unmarshal(data, &decoded); err != nil || !slices.Equal(decoded.Vec, v) {
+		t.Errorf("Unmarshal(reverse) = %v, %v, want backing order %v", decoded.Vec, err, v)
+	}
 	for _, empty := range []Vec[int]{nil, {}} {
 		rev := empty.ToReverse()
 		if rev.First().IsSome() || rev.Last().IsSome() {
@@ -230,6 +234,43 @@ func TestRevVecEndpointsAndJSON(t *testing.T) {
 		if err != nil || string(data) != "[]" {
 			t.Errorf("Marshal(empty reverse) = %s, %v", data, err)
 		}
+	}
+}
+
+func TestRevVecSearchUsesViewOrder(t *testing.T) {
+	rev := VecOf(1, 2, 3, 3, 5).ToReverse()
+	if index := rev.IndexFunc(func(value int) bool { return value == 3 }); index != 1 || rev.Get(index).Get() != 3 {
+		t.Errorf("IndexFunc(3) = %d, want 1", index)
+	}
+	if index := rev.IndexFunc(func(value int) bool { return value == 4 }); index != -1 {
+		t.Errorf("IndexFunc(4) = %d, want -1", index)
+	}
+
+	descending := func(a, b int) int { return cmp.Compare(b, a) }
+	if !rev.IsSortedFunc(descending) || rev.IsSortedFunc(cmp.Compare[int]) {
+		t.Error("reverse view should be sorted in descending order")
+	}
+	for _, tc := range []struct {
+		target int
+		index  int
+		found  bool
+	}{
+		{6, 0, false},
+		{5, 0, true},
+		{4, 1, false},
+		{3, 1, true},
+		{2, 3, true},
+		{0, 5, false},
+	} {
+		index, found := rev.BinarySearchFunc(tc.target, descending)
+		if index != tc.index || found != tc.found || found && rev.Get(index).Get() != tc.target {
+			t.Errorf("BinarySearchFunc(%d) = %d, %t, want %d, %t", tc.target, index, found, tc.index, tc.found)
+		}
+	}
+
+	var empty RevVec[int]
+	if index, found := empty.BinarySearchFunc(1, descending); index != 0 || found || !empty.IsSortedFunc(descending) {
+		t.Errorf("empty reverse view search = %d, %t, want 0, false with sorted view", index, found)
 	}
 }
 
@@ -245,6 +286,54 @@ func TestVecJSON(t *testing.T) {
 	var v Vec[int]
 	if err := json.Unmarshal([]byte(`[4,5]`), &v); err != nil || !slices.Equal(v, Vec[int]{4, 5}) {
 		t.Errorf("Unmarshal = %v, %v", v, err)
+	}
+	if err := json.Unmarshal([]byte(`["6","7"]`), &v, json.StringifyNumbers(true)); err != nil || !slices.Equal(v, VecOf(6, 7)) {
+		t.Errorf("Unmarshal with StringifyNumbers = %v, %v", v, err)
+	}
+}
+
+func TestByteVectorsJSONRoundTrip(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		bytes []byte
+		json  string
+	}{
+		{"nil", nil, `""`},
+		{"empty", []byte{}, `""`},
+		{"nonempty", []byte{1, 2, 255}, `"AQL/"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			checkByteVectorJSON(t, Vec[byte](tc.bytes), tc.json)
+			checkByteVectorJSON(t, CmpVec[byte](tc.bytes), tc.json)
+		})
+	}
+}
+
+func checkByteVectorJSON[V ~[]byte](t *testing.T, value V, want string) {
+	t.Helper()
+	data, err := json.Marshal(value)
+	if err != nil || string(data) != want {
+		t.Errorf("Marshal(%T) = %s, %v, want %s", value, data, err, want)
+		return
+	}
+	var decoded V
+	if err := json.Unmarshal(data, &decoded); err != nil || !slices.Equal(decoded, value) {
+		t.Errorf("Unmarshal(%T) = %v, %v, want %v", value, decoded, err, value)
+	}
+}
+
+func TestByteVectorsReadLegacyEmptyArray(t *testing.T) {
+	vec := VecOf[byte](1)
+	if err := json.Unmarshal([]byte("[ ]"), &vec); err != nil || vec != nil {
+		t.Errorf("legacy Vec = %#v, %v, want nil", vec, err)
+	}
+	cmpVec := CmpVecOf[byte](1)
+	if err := json.Unmarshal([]byte("[]"), &cmpVec); err != nil || cmpVec != nil {
+		t.Errorf("legacy CmpVec = %#v, %v, want nil", cmpVec, err)
+	}
+	vec = VecOf[byte](1)
+	if err := json.Unmarshal([]byte("[2]"), &vec); err == nil || !slices.Equal(vec, []byte{1}) {
+		t.Errorf("nonempty array decode = %#v, %v, want original value and an error", vec, err)
 	}
 }
 

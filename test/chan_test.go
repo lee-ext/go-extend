@@ -1,10 +1,22 @@
 package test
 
 import (
+	"slices"
 	"testing"
 
 	. "github.com/lee-ext/go-extend/ext"
 )
+
+func TestChannelsAreSeparateFromCollections(t *testing.T) {
+	c := Chan_[int](0)
+	sender, receiver := c.Split()
+	for _, channel := range []any{c, sender, receiver} {
+		switch channel.(type) {
+		case Iterator[int], interface{ Iter() Iter[int] }, FromIterator[int, Chan[int]], FromIterator[int, Sender[int]]:
+			t.Errorf("%T implements a collection interface", channel)
+		}
+	}
+}
 
 func TestChanBasics(t *testing.T) {
 	c := Chan_[int](2)
@@ -64,54 +76,28 @@ func TestChanSplit(t *testing.T) {
 	if got := rx.Recv(); got.IsSome() {
 		t.Errorf("closed Recv = %v", got)
 	}
-	if !rx.Iter().Empty() || rx.Iter().Len() != 0 {
-		t.Error("closed chan iter should be empty")
-	}
 }
 
-func TestChanForEach(t *testing.T) {
-	c := Chan_[int](4)
-	for i := range 3 {
-		c.Send(i)
+func TestChanRange(t *testing.T) {
+	c := Chan_[int](3)
+	sender, receiver := c.Split()
+	for _, value := range []int{1, 2, 3} {
+		sender.Send(value)
 	}
-	c.Close()
-	var got []int
-	c.ForEach(func(i int) { got = append(got, i) })
-	if len(got) != 3 || got[0] != 0 || got[2] != 2 {
-		t.Errorf("ForEach = %v", got)
+	sender.Close()
+	for value := range c {
+		if value != 1 {
+			t.Fatalf("first value = %d, want 1", value)
+		}
+		break
 	}
-
-	c2 := Chan_[int](5)
-	for i := range 5 {
-		c2.Send(i)
+	var rest []int
+	for value := range receiver {
+		rest = append(rest, value)
 	}
-	c2.Close()
-	count := 0
-	c2.ForEachWhile(func(int) bool { count++; return count < 2 })
-	if count != 2 {
-		t.Errorf("ForEachWhile count = %d", count)
+	if !slices.Equal(rest, []int{2, 3}) {
+		t.Errorf("remaining values = %v, want [2 3]", rest)
 	}
-}
-
-func TestChanAppendSelf(t *testing.T) {
-	c := Chan_[int](4)
-	got := c.AppendSelf(1).AppendSelf(2)
-	if got.Len() != 2 {
-		t.Errorf("AppendSelf len = %d", got.Len())
-	}
-	if v := c.Recv(); v.Get() != 1 {
-		t.Errorf("first = %v", v)
-	}
-	// AppendSelf returns the same channel and preserves order
-	sx, rx := Chan_[int](4).Split()
-	sx = sx.AppendSelf(10).AppendSelf(20)
-	if a := rx.Recv(); a.Get() != 10 {
-		t.Errorf("order[0] = %v", a)
-	}
-	if b := rx.Recv(); b.Get() != 20 {
-		t.Errorf("order[1] = %v", b)
-	}
-	_ = sx
 }
 
 func TestChanRecvResStates(t *testing.T) {
@@ -138,24 +124,14 @@ func TestChanRecvResStates(t *testing.T) {
 	}
 }
 
-func TestChanIter(t *testing.T) {
-	c := Chan_[int](3)
-	c.Send(1)
-	c.Send(2)
-	c.Send(3)
-	c.Close()
-	got := c.Iter().Collect(Vec_[int])
-	if got.Len() != 3 || got[0] != 1 || got[2] != 3 {
-		t.Errorf("Iter collect = %v", got)
-	}
-}
-
 func TestChanConcurrency(t *testing.T) {
 	c := Chan_[int](0)
 	done := Promise_[int]()
 	go func() {
 		sum := 0
-		c.ForEach(func(i int) { sum += i })
+		for value := range c {
+			sum += value
+		}
 		done.Complete(sum)
 	}()
 	for i := 1; i <= 5; i++ {

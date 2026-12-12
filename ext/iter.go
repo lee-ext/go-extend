@@ -226,8 +226,8 @@ func (i Iter[T]) FlatMapEager[R any, RS Iterator[R]](fn func(T) RS) Iter[R] {
 	return Iter[R]{ts: _FlattenIter[R, RS]{tg: rg, total: total}}
 }
 
-// Flatten flattens nested iterators without caching; the source must be repeatable.
-// Do not use channel sources, including through pipelines; use FlatMap or FlatMapEager instead.
+// Flatten flattens nested iterators without caching their values.
+// The outer source must support repeated traversal.
 func (i Iter[T]) Flatten[RS Iterator[R], R any]() Iter[R] {
 	if rg, b := any(i.ts).(Iterator[RS]); b {
 		total := 0

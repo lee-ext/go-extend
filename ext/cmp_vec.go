@@ -2,7 +2,7 @@ package ext
 
 import (
 	. "cmp"
-	"encoding/json/v2"
+	"encoding/json/jsontext"
 	"slices"
 )
 
@@ -270,12 +270,14 @@ func (v CmpVec[E]) ToIndexed() IdxVec[E] {
 	return IdxVec[E]{Vec[E](v)}
 }
 
-// MarshalJSON encodes nil slices as [] and other slices as JSON arrays.
+// MarshalJSON uses the JSON representation of the underlying slice, including base64 for bytes.
 func (v CmpVec[E]) MarshalJSON() ([]byte, error) {
-	if v == nil {
-		return []byte("[]"), nil
-	}
-	return json.Marshal([]E(v))
+	return Vec[E](v).MarshalJSON()
+}
+
+// UnmarshalJSONFrom uses the slice decoder with support for legacy empty byte arrays.
+func (v *CmpVec[E]) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	return (*Vec[E])(v).UnmarshalJSONFrom(dec)
 }
 
 // D returns the shared mutable slice; it remains shared until either side reallocates.
