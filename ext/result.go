@@ -188,8 +188,8 @@ func ResNone[T any]() Res[T] {
 	return Res[T]{nil}
 }
 
-// Map maps a successful value and propagates errors and none.
-func (r Res[T]) Map[R any](fn func(T) Res[R]) Res[R] {
+// ResMap maps a successful value and propagates errors and none.
+func ResMap[T, R any](r Res[T], fn func(T) Res[R]) Res[R] {
 	if r.IsNone() {
 		return ResNone[R]()
 	}
@@ -200,8 +200,8 @@ func (r Res[T]) Map[R any](fn func(T) Res[R]) Res[R] {
 	return fn(t)
 }
 
-// To propagates errors and none to another result type; it panics on success.
-func (r Res[T]) To[R any]() Res[R] {
+// ResTo propagates errors and none to another result type. It panics on success.
+func ResTo[R, T any](r Res[T]) Res[R] {
 	if r.IsNone() {
 		return ResNone[R]()
 	}

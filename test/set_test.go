@@ -1,7 +1,7 @@
 package test
 
 import (
-	"encoding/json/v2"
+	"encoding/json"
 	"maps"
 	"slices"
 	"testing"
@@ -51,7 +51,7 @@ func TestSetBasicOps(t *testing.T) {
 	if v := s.ToVec(); v.Len() != 2 {
 		t.Errorf("ToVec = %v", v)
 	}
-	if it := s.Iter().Collect(Set_[int]); it.Len() != 2 {
+	if it := IntactTo(s.Iter(), Set_[int]); it.Len() != 2 {
 		t.Errorf("Iter collect = %v", it)
 	}
 	s.Clear()

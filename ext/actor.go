@@ -34,14 +34,14 @@ func (a Actor) Launch(fn func()) {
 	a.ch <- fn
 }
 
-// Await queues fn and returns a promise for its result.
+// ActorAwait queues fn on a and returns a promise for its result.
 // If fn panics, the promise remains pending. Callers must handle task failures
 // and timeouts, for example by using CompleteAfter to provide a fallback.
-func (a Actor) Await[T any](fn func() T) Promise[T] {
+func ActorAwait[T any](a Actor, fn func() T) Promise[T] {
 	p := Promise_[T]()
-	a.ch <- func() {
+	a.Launch(func() {
 		p.Complete(fn())
-	}
+	})
 	return p
 }
 

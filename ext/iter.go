@@ -1,7 +1,5 @@
 package ext
 
-import "fmt"
-
 // Iter wraps a callback iterator; transformations are lazy unless stated otherwise.
 type Iter[T any] struct {
 	ts Iterator[T]
@@ -194,8 +192,8 @@ func (i _FlatMapIter[T, R, RS]) Empty() bool {
 	return i.ts.Empty()
 }
 
-// Map lazily transforms elements on each traversal.
-func (i Iter[T]) Map[R any](fn func(T) R) Iter[R] {
+// IterMap lazily transforms elements on each traversal.
+func IterMap[T, R any](i Iter[T], fn func(T) R) Iter[R] {
 	return Iter[R]{ts: _MapIter[T, R]{ts: i.ts, fn: fn}}
 }
 
@@ -204,18 +202,18 @@ func (i Iter[T]) Filter(fn func(T) bool) Iter[T] {
 	return Iter[T]{ts: _FilterIter[T]{ts: i.ts, fn: fn}}
 }
 
-// FilterMap lazily transforms elements and skips none results.
-func (i Iter[T]) FilterMap[R any](fn func(T) Opt[R]) Iter[R] {
+// IterFilterMap lazily transforms elements and skips none results.
+func IterFilterMap[T, R any](i Iter[T], fn func(T) Opt[R]) Iter[R] {
 	return Iter[R]{ts: _FilterMapIter[T, R]{ts: i.ts, fn: fn}}
 }
 
-// FlatMap lazily maps and traverses each nested iterator in one pass.
-func (i Iter[T]) FlatMap[R any, RS Iterator[R]](fn func(T) RS) Iter[R] {
+// IterFlatMap lazily maps and traverses each nested iterator in one pass.
+func IterFlatMap[T, R any, RS Iterator[R]](i Iter[T], fn func(T) RS) Iter[R] {
 	return Iter[R]{ts: _FlatMapIter[T, R, RS]{ts: i.ts, fn: fn}}
 }
 
-// FlatMapEager evaluates fn immediately and retains nested iterators for later traversal.
-func (i Iter[T]) FlatMapEager[R any, RS Iterator[R]](fn func(T) RS) Iter[R] {
+// IterFlatMapEager evaluates fn immediately and retains nested iterators for later traversal.
+func IterFlatMapEager[T, R any, RS Iterator[R]](i Iter[T], fn func(T) RS) Iter[R] {
 	total := 0
 	rg := Vec_[RS](i.Len())
 	i.ForEach(func(t T) {
@@ -226,34 +224,15 @@ func (i Iter[T]) FlatMapEager[R any, RS Iterator[R]](fn func(T) RS) Iter[R] {
 	return Iter[R]{ts: _FlattenIter[R, RS]{tg: rg, total: total}}
 }
 
-// Flatten flattens nested iterators without caching their values.
-// The outer source must support repeated traversal.
-func (i Iter[T]) Flatten[RS Iterator[R], R any]() Iter[R] {
-	if rg, b := any(i.ts).(Iterator[RS]); b {
-		total := 0
-		rg.ForEach(func(rs RS) {
-			total += rs.Len()
-		})
-		return Iter[R]{ts: _FlattenIter[R, RS]{tg: rg, total: total}}
-	}
-	panic(fmt.Errorf("Iter.Flatten: Iter[%T] element is not %T", *new(T), *new(RS)))
-}
-
-// Collect collects elements into the container created by toFn.
-func (i Iter[T]) Collect[RS FromIterator[T, RS]](toFn func(int) RS) RS {
-	rs := toFn(i.Len())
-	i.ForEach(func(t T) {
-		rs = rs.AppendSelf(t)
+// IterFlatten flattens nested iterators without caching their values.
+// It traverses the outer source immediately for a length hint, so the
+// source must support repeated traversal.
+func IterFlatten[R any, RS Iterator[R]](i Iter[RS]) Iter[R] {
+	total := 0
+	i.ForEach(func(rs RS) {
+		total += rs.Len()
 	})
-	return rs
-}
-
-// Reduce folds elements into seed using fn.
-func (i Iter[T]) Reduce[R any](seed R, fn func(R, T) R) R {
-	i.ForEach(func(t T) {
-		seed = fn(seed, t)
-	})
-	return seed
+	return Iter[R]{ts: _FlattenIter[R, RS]{tg: i.ts, total: total}}
 }
 
 // KeyOf pairs each value with the key returned by fn.

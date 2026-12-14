@@ -128,9 +128,11 @@ func TestActorLaunch(t *testing.T) {
 func TestActorAwait(t *testing.T) {
 	a := Actor_(8, DeferFn_)
 	defer a.Close()
-	p := a.Await(func() string { return "hello actor" })
+	var greeting string
+	a.Launch(func() { greeting = "hello" })
+	p := ActorAwait(a, func() string { return greeting + " actor" })
 	if got := p.Await(); got != "hello actor" {
-		t.Errorf("Actor.Await = %q", got)
+		t.Errorf("ActorAwait = %q", got)
 	}
 }
 

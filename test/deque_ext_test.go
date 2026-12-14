@@ -1,7 +1,7 @@
 package test
 
 import (
-	"encoding/json/v2"
+	"encoding/json"
 	"slices"
 	"testing"
 
@@ -150,7 +150,7 @@ func TestDequeMisc(t *testing.T) {
 	if s := DequeOf(1, 2).String(); s != "deque[1 2]" {
 		t.Errorf("String = %q", s)
 	}
-	if got := DequeOf(1, 2).Iter().Collect(Vec_[int]); !slices.Equal(got, VecOf(1, 2)) {
+	if got := IntactTo(DequeOf(1, 2).Iter(), Vec_[int]); !slices.Equal(got, VecOf(1, 2)) {
 		t.Errorf("Iter collect = %v", got)
 	}
 	b, err := json.Marshal(DequeOf(1, 2, 3))

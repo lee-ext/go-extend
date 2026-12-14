@@ -4,7 +4,7 @@
 
 - Module: `github.com/lee-ext/go-extend`. Public library code is in `ext/`.
 - Tests use the external `test` package in `test/`.
-- Use the Go version in `go.mod`. The code uses generic methods with additional type parameters, so older toolchains cannot parse it.
+- Use the Go version in `go.mod`. The `old` branch targets Go 1.23. Use package functions for operations that require additional type parameters.
 - CI is defined in `.github/workflows/ci.yml` and runs on pushes and pull requests.
 
 ## API Map
@@ -19,7 +19,7 @@
 ## Style
 
 - Run `gofmt`; group standard-library imports separately from module imports.
-- Use `encoding/json/v2` for JSON and `encoding/json/jsontext` for streaming hooks.
+- Use `encoding/json` with `MarshalJSON` and `UnmarshalJSON` hooks on this branch.
 - Use concise English Go doc comments beginning with the declaration name. Explain state, ownership, side effects, and exceptional behavior where relevant.
 - Keep existing public names, including constructors ending in `_`, `D` destructuring methods, and `Get_` zero-value accessors.
 - Start underscore-prefixed private types, constants, and package variables with a capital letter, such as `_ResBadValueErr`. Use lower camel case for local helpers and variables.
@@ -30,7 +30,7 @@
 ## Contracts to Preserve
 
 - `Res[T]` stores one `any`. Test `error` before `T`, including for `T = any` or `error`. Success constructors reject values implementing `error`.
-- Result none is represented by nil. `IsErr` includes none; `Err` returns a non-nil sentinel even on success. `D` returns nil error on success. `Map` and `To` preserve none; `To` panics on success.
+- Result none is represented by nil. `IsErr` includes none. `Err` returns a non-nil sentinel even on success. `D` returns nil error on success. `ResMap` and `ResTo` preserve none. `ResTo` panics on success.
 - `Promise` copies share state. Concurrent completion attempts select one winner. Multiple waiters can read the published result. `CompleteAfter` claims completion before evaluating its callback; cancellation of the underlying task belongs to the caller.
 - `Actor` executes tasks serially. A task panic can leave its result promise incomplete. Coordinate `Close` with senders.
 - Collection mutation requires caller synchronization. `Pool` is safe for concurrent use and must not be copied after first use.

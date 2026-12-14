@@ -18,16 +18,17 @@ func TestIterStorageSize(t *testing.T) {
 }
 
 func TestIterPipeline(t *testing.T) {
-	got := VecOf(VecOf(0, 1, 2, 3, 4, 5), VecOf(5, 6, 7, 8, 9)).Iter().
-		FlatMap(func(v Vec[int]) Vec[int] { return v }).
-		FilterMap(func(i int) Opt[int] {
-			if i > 0 {
-				return Some(i + 1)
-			}
-			return None[int]()
-		}).
-		Filter(func(i int) bool { return i%2 == 0 }).
-		Map(KeyOf(func(i int) int { return i })).Collect(MDict_[int, int])
+	groups := VecOf(VecOf(0, 1, 2, 3, 4, 5), VecOf(5, 6, 7, 8, 9))
+	flat := IterFlatMap(groups.Iter(), func(v Vec[int]) Vec[int] { return v })
+	values := IterFilterMap(flat, func(i int) Opt[int] {
+		if i > 0 {
+			return Some(i + 1)
+		}
+		return None[int]()
+	})
+	evens := values.Filter(func(i int) bool { return i%2 == 0 })
+	pairs := IterMap(evens, KeyOf(func(i int) int { return i }))
+	got := IntactTo(pairs, MDict_[int, int])
 	want := MDict[int, int]{2: {2}, 4: {4}, 6: {6, 6}, 8: {8}, 10: {10}}
 	if !maps.EqualFunc(got, want, func(a, b Vec[int]) bool { return slices.Equal(a, b) }) {
 		t.Fatalf("pipeline = %v, want %v", got, want)
@@ -43,17 +44,17 @@ func TestIterShortCircuit(t *testing.T) {
 				var it Iter[int]
 				switch kind {
 				case "map":
-					it = VecOf(0, 2, 4, 6).Iter().Map(func(v int) int { calls++; return v })
+					it = IterMap(VecOf(0, 2, 4, 6).Iter(), func(v int) int { calls++; return v })
 				case "filter":
 					it = base.Filter(func(v int) bool { calls++; return v%2 == 0 })
 				case "filterMap":
-					it = base.FilterMap(func(v int) Opt[int] { calls++; return Opt_(v, v%2 == 0) })
+					it = IterFilterMap(base, func(v int) Opt[int] { calls++; return Opt_(v, v%2 == 0) })
 				case "flatMap":
-					it = VecOf(0, 4, 8).Iter().FlatMap(func(v int) Vec[int] { calls++; return VecOf(v, v+2) })
+					it = IterFlatMap(VecOf(0, 4, 8).Iter(), func(v int) Vec[int] { calls++; return VecOf(v, v+2) })
 				case "flatten":
-					it = VecOf(Vec[int]{}, VecOf(0, 2), Vec[int]{}, VecOf(4, 6), VecOf(8)).Iter().Flatten[Vec[int]]()
+					it = IterFlatten(VecOf(Vec[int]{}, VecOf(0, 2), Vec[int]{}, VecOf(4, 6), VecOf(8)).Iter())
 				case "eager":
-					it = VecOf(0, 4, 8).Iter().FlatMapEager(func(v int) Vec[int] { calls++; return VecOf(v, v+2) })
+					it = IterFlatMapEager(VecOf(0, 4, 8).Iter(), func(v int) Vec[int] { calls++; return VecOf(v, v+2) })
 				}
 				var got []int
 				it.ForEachWhile(func(v int) bool { got = append(got, v); return len(got) < stop })
@@ -72,9 +73,9 @@ func TestIterShortCircuit(t *testing.T) {
 
 func TestIterRepeatabilityAndLaziness(t *testing.T) {
 	calls := 0
-	it := VecOf(1, 2, 3).Iter().Map(func(v int) int { calls++; return v * 2 }).
-		Filter(func(v int) bool { return v > 2 }).
-		FilterMap(func(v int) Opt[string] { return Some(fmt.Sprint(v)) })
+	doubled := IterMap(VecOf(1, 2, 3).Iter(), func(v int) int { calls++; return v * 2 })
+	filtered := doubled.Filter(func(v int) bool { return v > 2 })
+	it := IterFilterMap(filtered, func(v int) Opt[string] { return Some(fmt.Sprint(v)) })
 	// Metadata is a source-based estimate, and must not evaluate lazy callbacks.
 	_ = it.Len()
 	_ = it.Empty()
@@ -82,7 +83,7 @@ func TestIterRepeatabilityAndLaziness(t *testing.T) {
 		t.Fatal("construction/metadata evaluated lazy pipeline")
 	}
 	for pass := 1; pass <= 3; pass++ {
-		got := it.Collect(Vec_[string])
+		got := IntactTo(it, Vec_[string])
 		if !slices.Equal(got, []string{"4", "6"}) || calls != pass*3 {
 			t.Fatalf("pass %d: got %v, calls %d", pass, got, calls)
 		}
@@ -94,23 +95,23 @@ func TestIterEmptyPipelines(t *testing.T) {
 	unexpected := func(int) int { t.Fatal("callback on empty source"); return 0 }
 	empty := Vec[int]{}.Iter()
 	for name, it := range map[string]Iter[int]{
-		"map":           empty.Map(unexpected),
+		"map":           IterMap(empty, unexpected),
 		"filter":        empty.Filter(func(v int) bool { unexpected(v); return true }),
-		"filterMap":     empty.FilterMap(func(v int) Opt[int] { return Some(unexpected(v)) }),
-		"flatMap":       empty.FlatMap(func(v int) Vec[int] { return VecOf(unexpected(v)) }),
-		"eager":         empty.FlatMapEager(func(v int) Vec[int] { return VecOf(unexpected(v)) }),
-		"flatten":       VecOf(Vec[int](nil), Vec[int]{}).Iter().Flatten[Vec[int]](),
+		"filterMap":     IterFilterMap(empty, func(v int) Opt[int] { return Some(unexpected(v)) }),
+		"flatMap":       IterFlatMap(empty, func(v int) Vec[int] { return VecOf(unexpected(v)) }),
+		"eager":         IterFlatMapEager(empty, func(v int) Vec[int] { return VecOf(unexpected(v)) }),
+		"flatten":       IterFlatten(VecOf(Vec[int](nil), Vec[int]{}).Iter()),
 		"allFiltered":   VecOf(1, 2).Iter().Filter(func(int) bool { return false }),
-		"allNone":       VecOf(1, 2).Iter().FilterMap(func(int) Opt[int] { return None[int]() }),
-		"allInnerEmpty": VecOf(1, 2).Iter().FlatMap(func(int) Vec[int] { return nil }),
+		"allNone":       IterFilterMap(VecOf(1, 2).Iter(), func(int) Opt[int] { return None[int]() }),
+		"allInnerEmpty": IterFlatMap(VecOf(1, 2).Iter(), func(int) Vec[int] { return nil }),
 	} {
 		t.Run(name, func(t *testing.T) {
-			if got := it.Collect(Vec_[int]); len(got) != 0 {
-				t.Fatalf("Collect = %v", got)
+			if got := IntactTo(it, Vec_[int]); len(got) != 0 {
+				t.Fatalf("IntactTo = %v", got)
 			}
 			it.ForEach(func(v int) { unexpected(v) })
 			it.ForEachWhile(func(v int) bool { unexpected(v); return false })
-			if got := it.Reduce(42, func(acc, v int) int { return unexpected(v) }); got != 42 {
+			if got := Reduce(it, 42, func(acc, v int) int { return unexpected(v) }); got != 42 {
 				t.Fatalf("empty Reduce = %d, want seed 42", got)
 			}
 		})
@@ -119,48 +120,48 @@ func TestIterEmptyPipelines(t *testing.T) {
 
 func TestIterFlattenRetainsSource(t *testing.T) {
 	groups := VecOf(VecOf(1, 2), VecOf(3))
-	flat := groups.Iter().Flatten[Vec[int]]()
+	flat := IterFlatten(groups.Iter())
 	// Traversal observes any replacement in the shared outer collection.
 	groups[0] = VecOf(4, 5)
-	if got := flat.Collect(Vec_[int]); !slices.Equal(got, []int{4, 5, 3}) {
-		t.Fatalf("Flatten cached outer collection: %v", got)
+	if got := IntactTo(flat, Vec_[int]); !slices.Equal(got, []int{4, 5, 3}) {
+		t.Fatalf("IterFlatten cached outer collection: %v", got)
 	}
 	calls := 0
-	it := VecOf(1, 2, 3).Iter().Map(func(v int) Vec[int] {
+	it := IterFlatten(IterMap(VecOf(1, 2, 3).Iter(), func(v int) Vec[int] {
 		calls++
 		return VecOf(v)
-	}).Flatten[Vec[int]]()
+	}))
 	if calls != 3 {
 		t.Fatalf("measurement calls = %d, want 3", calls)
 	}
-	if got := it.Collect(Vec_[int]); !slices.Equal(got, []int{1, 2, 3}) || calls != 6 {
-		t.Fatalf("Flatten = %v, outer callback calls = %d, want 6", got, calls)
+	if got := IntactTo(it, Vec_[int]); !slices.Equal(got, []int{1, 2, 3}) || calls != 6 {
+		t.Fatalf("IterFlatten = %v, outer callback calls = %d, want 6", got, calls)
 	}
 }
 
 func TestIterFlattenEmptyUsesLiveSource(t *testing.T) {
 	groups := VecOf(Vec[int]{})
 	calls := 0
-	flat := groups.Iter().Map(func(group Vec[int]) Vec[int] {
+	flat := IterFlatten(IterMap(groups.Iter(), func(group Vec[int]) Vec[int] {
 		calls++
 		return group
-	}).Flatten[Vec[int]]()
+	}))
 	groups[0] = VecOf(3)
 	if empty := flat.Empty(); empty || calls != 1 {
-		t.Fatalf("Flatten.Empty = %v with %d callback calls, want false and 1", empty, calls)
+		t.Fatalf("IterFlatten.Empty = %v with %d callback calls, want false and 1", empty, calls)
 	}
-	if got := flat.Collect(Vec_[int]); !slices.Equal(got, []int{3}) {
-		t.Fatalf("Flatten = %v, want [3]", got)
+	if got := IntactTo(flat, Vec_[int]); !slices.Equal(got, []int{3}) {
+		t.Fatalf("IterFlatten = %v, want [3]", got)
 	}
 
 	inner := Deque_[int](0)
-	eager := VecOf(0).Iter().FlatMapEager(func(int) Deque[int] { return inner })
+	eager := IterFlatMapEager(VecOf(0).Iter(), func(int) Deque[int] { return inner })
 	inner.PushBack(4)
 	if eager.Empty() {
-		t.Fatal("FlatMapEager.Empty must not use the old length hint")
+		t.Fatal("IterFlatMapEager.Empty must not use the old length hint")
 	}
-	if got := eager.Collect(Vec_[int]); !slices.Equal(got, []int{4}) {
-		t.Fatalf("FlatMapEager = %v, want [4]", got)
+	if got := IntactTo(eager, Vec_[int]); !slices.Equal(got, []int{4}) {
+		t.Fatalf("IterFlatMapEager = %v, want [4]", got)
 	}
 }
 
@@ -177,21 +178,22 @@ func checkIterAgainstLoop(t *testing.T, data []byte) {
 			}
 		}
 	}
-	it := src.Iter().Filter(func(v int) bool { return v%3 != 0 }).
-		FlatMap(func(v int) Vec[int] { return VecOf(v, -v) }).
-		FilterMap(func(v int) Opt[int] { return Opt_(v*2+1, v >= 0) })
-	if got := it.Collect(Vec_[int]); !slices.Equal(got, want) {
+	filtered := src.Iter().Filter(func(v int) bool { return v%3 != 0 })
+	pairs := IterFlatMap(filtered, func(v int) Vec[int] { return VecOf(v, -v) })
+	it := IterFilterMap(pairs, func(v int) Opt[int] { return Opt_(v*2+1, v >= 0) })
+	if got := IntactTo(it, Vec_[int]); !slices.Equal(got, want) {
 		t.Fatalf("pipeline(%v) = %v, want %v", data, got, want)
 	}
-	groups := src.Iter().Map(func(v int) Vec[int] {
+	groups := IterMap(src.Iter(), func(v int) Vec[int] {
 		if v%3 == 0 {
 			return nil
 		}
 		return VecOf(v, -v)
 	})
-	lazy := groups.FlatMap(func(v Vec[int]) Vec[int] { return v }).Collect(Vec_[int])
-	eager := groups.FlatMapEager(func(v Vec[int]) Vec[int] { return v }).Collect(Vec_[int])
-	flat := groups.Flatten[Vec[int]]().Collect(Vec_[int])
+	identity := func(v Vec[int]) Vec[int] { return v }
+	lazy := IntactTo(IterFlatMap(groups, identity), Vec_[int])
+	eager := IntactTo(IterFlatMapEager(groups, identity), Vec_[int])
+	flat := IntactTo(IterFlatten(groups), Vec_[int])
 	if !slices.Equal(lazy, eager) || !slices.Equal(lazy, flat) {
 		t.Fatalf("flatten variants differ: lazy=%v eager=%v flatten=%v", lazy, eager, flat)
 	}
@@ -199,7 +201,7 @@ func checkIterAgainstLoop(t *testing.T, data []byte) {
 	for _, v := range want {
 		wantSum += v
 	}
-	if got := it.Reduce(17, func(acc, v int) int { return acc + v }); got != wantSum {
+	if got := Reduce(it, 17, func(acc, v int) int { return acc + v }); got != wantSum {
 		t.Fatalf("Reduce = %d, want %d", got, wantSum)
 	}
 }

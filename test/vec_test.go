@@ -2,7 +2,7 @@ package test
 
 import (
 	"cmp"
-	"encoding/json/v2"
+	"encoding/json"
 	"slices"
 	"testing"
 
@@ -287,8 +287,11 @@ func TestVecJSON(t *testing.T) {
 	if err := json.Unmarshal([]byte(`[4,5]`), &v); err != nil || !slices.Equal(v, Vec[int]{4, 5}) {
 		t.Errorf("Unmarshal = %v, %v", v, err)
 	}
-	if err := json.Unmarshal([]byte(`["6","7"]`), &v, json.StringifyNumbers(true)); err != nil || !slices.Equal(v, VecOf(6, 7)) {
-		t.Errorf("Unmarshal with StringifyNumbers = %v, %v", v, err)
+	if err := json.Unmarshal([]byte(`["6","7"]`), &v); err == nil {
+		t.Error("Unmarshal accepted quoted numbers in an integer vector")
+	}
+	if err := json.Unmarshal([]byte("null"), &v); err != nil || v != nil {
+		t.Errorf("Unmarshal(null) = %#v, %v, want nil", v, err)
 	}
 }
 
@@ -334,6 +337,14 @@ func TestByteVectorsReadLegacyEmptyArray(t *testing.T) {
 	vec = VecOf[byte](1)
 	if err := json.Unmarshal([]byte("[2]"), &vec); err == nil || !slices.Equal(vec, []byte{1}) {
 		t.Errorf("nonempty array decode = %#v, %v, want original value and an error", vec, err)
+	}
+}
+
+func TestVectorJSONNilReceivers(t *testing.T) {
+	for _, dst := range []json.Unmarshaler{(*Vec[byte])(nil), (*CmpVec[byte])(nil), (*RevVec[byte])(nil)} {
+		if err := dst.UnmarshalJSON([]byte("[]")); err == nil {
+			t.Errorf("%T.UnmarshalJSON on a nil receiver should fail", dst)
+		}
 	}
 }
 
@@ -433,7 +444,7 @@ func TestVecMulti(t *testing.T) {
 	if n != 1 {
 		t.Errorf("VecM2.ForEachWhile n = %d", n)
 	}
-	if got := m2.Iter().Collect(Vec_[T2[int, string]]); len(got) != 2 {
+	if got := IntactTo(m2.Iter(), Vec_[T2[int, string]]); len(got) != 2 {
 		t.Errorf("VecM2.Iter collect = %v", got)
 	}
 

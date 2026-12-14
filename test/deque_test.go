@@ -1,7 +1,7 @@
 package test
 
 import (
-	"encoding/json/v2"
+	"encoding/json"
 	"fmt"
 	"math/rand/v2"
 	"slices"

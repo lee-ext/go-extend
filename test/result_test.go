@@ -93,8 +93,8 @@ func TestResErr(t *testing.T) {
 	if !panics(func() { r.Get() }) {
 		t.Error("ResErr.Get should panic")
 	}
-	if mapped := r.Map(func(i int) Res[string] { return ResOk("x") }); !errors.Is(mapped.Err(), _ResErr) {
-		t.Errorf("ResErr.Map = %v", mapped)
+	if mapped := ResMap(r, func(i int) Res[string] { return ResOk("x") }); !errors.Is(mapped.Err(), _ResErr) {
+		t.Errorf("ResMap(error) = %v", mapped)
 	}
 	if _, err := Res_(3, _ResErr).D(); !errors.Is(err, _ResErr) {
 		t.Errorf("Res_ err = %v", err)
@@ -160,42 +160,41 @@ func TestResCall(t *testing.T) {
 }
 
 func TestResMap(t *testing.T) {
-	got := ResOk(2).Map(func(i int) Res[string] { return ResOk(strings.Repeat("a", i)) })
+	got := ResMap(ResOk(2), func(i int) Res[string] { return ResOk(strings.Repeat("a", i)) })
 	if v, err := got.D(); v != "aa" || err != nil {
-		t.Errorf("Map = %v,%v", v, err)
+		t.Errorf("ResMap = %v,%v", v, err)
 	}
-	chained := ResOk(1).
-		Map(func(i int) Res[int] { return ResOk(i + 1) }).
-		Map(func(i int) Res[int] { return ResErr[int](_ResErr) }).
-		Map(func(i int) Res[int] { return ResOk(i + 100) })
+	chained := ResMap(ResOk(1), func(i int) Res[int] { return ResOk(i + 1) })
+	chained = ResMap(chained, func(int) Res[int] { return ResErr[int](_ResErr) })
+	chained = ResMap(chained, func(i int) Res[int] { return ResOk(i + 100) })
 	if !errors.Is(chained.Err(), _ResErr) {
-		t.Errorf("chained Map = %v", chained)
+		t.Errorf("chained ResMap = %v", chained)
 	}
 }
 
 func TestResNonePropagation(t *testing.T) {
 	var zero Res[int]
 	for _, source := range []Res[int]{zero, ResNone[int]()} {
-		mapped := source.Map(func(int) Res[string] {
-			t.Fatal("Map must not call the callback for none")
+		mapped := ResMap(source, func(int) Res[string] {
+			t.Fatal("ResMap must not call the callback for none")
 			return ResOk("unexpected")
 		})
 		if !mapped.IsNone() {
-			t.Fatal("Map should preserve none")
+			t.Fatal("ResMap should preserve none")
 		}
-		if !mapped.To[bool]().IsNone() {
-			t.Fatal("To should preserve none after Map")
+		if !ResTo[bool](mapped).IsNone() {
+			t.Fatal("ResTo should preserve none after ResMap")
 		}
-		if !source.To[string]().IsNone() {
-			t.Fatal("To should preserve none")
+		if !ResTo[string](source).IsNone() {
+			t.Fatal("ResTo should preserve none")
 		}
 	}
-	converted := ResErr[int](_ResErr).To[string]()
+	converted := ResTo[string](ResErr[int](_ResErr))
 	if converted.IsNone() || !errors.Is(converted.Err(), _ResErr) {
-		t.Fatal("To should preserve the original error")
+		t.Fatal("ResTo should preserve the original error")
 	}
-	if !panics(func() { ResOk(1).To[string]() }) {
-		t.Fatal("To on success should panic")
+	if !panics(func() { ResTo[string](ResOk(1)) }) {
+		t.Fatal("ResTo on success should panic")
 	}
 }
 
@@ -275,14 +274,14 @@ func TestResAnyStates(t *testing.T) {
 			if (calls == 1) != ok || (errCalls == 0) != ok {
 				t.Fatal("incorrect callback execution")
 			}
-			mapped := r.Map(func(value any) Res[any] { return ResOk(value) })
+			mapped := ResMap(r, func(value any) Res[any] { return ResOk(value) })
 			if mapped.IsOk() != ok || mapped.IsNone() != tc.none {
-				t.Fatal("Map changed state")
+				t.Fatal("ResMap changed state")
 			}
 			if !ok {
-				converted := r.To[any]()
+				converted := ResTo[any](r)
 				if converted.IsNone() != tc.none || converted.Err() != err {
-					t.Fatal("To changed failure state")
+					t.Fatal("ResTo changed failure state")
 				}
 			}
 			func() {

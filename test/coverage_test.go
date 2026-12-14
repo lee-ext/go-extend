@@ -23,7 +23,7 @@ func TestCmpVecFuncs(t *testing.T) {
 	if n != 2 {
 		t.Errorf("ForEachWhile n = %d", n)
 	}
-	if got := v.Iter().Collect(CmpVec_[int]); !slices.Equal(got, v) {
+	if got := IntactTo(v.Iter(), CmpVec_[int]); !slices.Equal(got, v) {
 		t.Errorf("Iter collect = %v", got)
 	}
 	if v.First().Get() != 3 || v.Last().Get() != 2 {
@@ -160,11 +160,11 @@ func TestFilterLenBranches(t *testing.T) {
 func TestIterEmptyBranches(t *testing.T) {
 	src := VecOf(1, 2, 3)
 	empty := Vec[int]{}
-	if src.Iter().Map(func(i int) int { return i }).Empty() {
-		t.Error("Map non-empty should not be Empty")
+	if IterMap(src.Iter(), func(i int) int { return i }).Empty() {
+		t.Error("IterMap non-empty should not be Empty")
 	}
-	if !empty.Iter().Map(func(i int) int { return i }).Empty() {
-		t.Error("Map empty should be Empty")
+	if !IterMap(empty.Iter(), func(i int) int { return i }).Empty() {
+		t.Error("IterMap empty should be Empty")
 	}
 	if src.Iter().Filter(func(int) bool { return true }).Empty() {
 		t.Error("Filter non-empty should not be Empty")
@@ -172,15 +172,15 @@ func TestIterEmptyBranches(t *testing.T) {
 	if !empty.Iter().Filter(func(int) bool { return true }).Empty() {
 		t.Error("Filter empty should be Empty")
 	}
-	if src.Iter().FilterMap(func(i int) Opt[int] { return Some(i) }).Empty() {
-		t.Error("FilterMap non-empty should not be Empty")
+	if IterFilterMap(src.Iter(), func(i int) Opt[int] { return Some(i) }).Empty() {
+		t.Error("IterFilterMap non-empty should not be Empty")
 	}
-	if !empty.Iter().FilterMap(func(i int) Opt[int] { return Some(i) }).Empty() {
-		t.Error("FilterMap empty should be Empty")
+	if !IterFilterMap(empty.Iter(), func(i int) Opt[int] { return Some(i) }).Empty() {
+		t.Error("IterFilterMap empty should be Empty")
 	}
-	flat := src.Iter().FlatMap(func(i int) Vec[int] { return VecOf(i) })
+	flat := IterFlatMap(src.Iter(), func(i int) Vec[int] { return VecOf(i) })
 	if flat.Empty() || flat.Len() != 3 {
-		t.Errorf("FlatMap meta len=%d empty=%v", flat.Len(), flat.Empty())
+		t.Errorf("IterFlatMap meta len=%d empty=%v", flat.Len(), flat.Empty())
 	}
 	// ForEachWhile early-exit on filter / filterMap / flatMap / flatten
 	count := 0
@@ -189,19 +189,19 @@ func TestIterEmptyBranches(t *testing.T) {
 		t.Errorf("Filter ForEachWhile = %d", count)
 	}
 	count = 0
-	src.Iter().FilterMap(func(i int) Opt[int] { return Some(i) }).ForEachWhile(func(int) bool { count++; return count < 2 })
+	IterFilterMap(src.Iter(), func(i int) Opt[int] { return Some(i) }).ForEachWhile(func(int) bool { count++; return count < 2 })
 	if count != 2 {
-		t.Errorf("FilterMap ForEachWhile = %d", count)
+		t.Errorf("IterFilterMap ForEachWhile = %d", count)
 	}
 	count = 0
-	src.Iter().FlatMap(func(i int) Vec[int] { return VecOf(i, i) }).ForEachWhile(func(int) bool { count++; return count < 3 })
+	IterFlatMap(src.Iter(), func(i int) Vec[int] { return VecOf(i, i) }).ForEachWhile(func(int) bool { count++; return count < 3 })
 	if count != 3 {
-		t.Errorf("FlatMap ForEachWhile = %d", count)
+		t.Errorf("IterFlatMap ForEachWhile = %d", count)
 	}
 	count = 0
-	VecOf(VecOf(1, 2), VecOf(3)).Iter().Flatten[Vec[int]]().ForEachWhile(func(int) bool { count++; return count < 2 })
+	IterFlatten(VecOf(VecOf(1, 2), VecOf(3)).Iter()).ForEachWhile(func(int) bool { count++; return count < 2 })
 	if count != 2 {
-		t.Errorf("Flatten ForEachWhile = %d", count)
+		t.Errorf("IterFlatten ForEachWhile = %d", count)
 	}
 }
 

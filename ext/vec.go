@@ -1,8 +1,8 @@
 package ext
 
 import (
-	"encoding/json/jsontext"
-	"encoding/json/v2"
+	"bytes"
+	"encoding/json"
 	"errors"
 	"math/rand/v2"
 	"slices"
@@ -326,10 +326,13 @@ func (v RevVec[E]) MarshalJSON() ([]byte, error) {
 	return reversed.MarshalJSON()
 }
 
-// UnmarshalJSONFrom reads elements in view order and replaces the backing vector.
-func (v *RevVec[E]) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+// UnmarshalJSON reads elements in view order and replaces the backing vector.
+func (v *RevVec[E]) UnmarshalJSON(data []byte) error {
+	if v == nil {
+		return _UnmarshalJSONNilPtrErr
+	}
 	var values Vec[E]
-	if err := json.UnmarshalDecode(dec, &values); err != nil {
+	if err := values.UnmarshalJSON(data); err != nil {
 		return err
 	}
 	values.Reverse()
@@ -378,29 +381,31 @@ func (v IdxVec[E]) Empty() bool {
 	return v.Vec.Empty()
 }
 
-// MarshalJSON uses the JSON representation of the underlying slice, including base64 for bytes.
+// MarshalJSON encodes nil vectors as empty slices and byte vectors as base64 strings.
 func (v Vec[E]) MarshalJSON() ([]byte, error) {
+	if v == nil {
+		v = Vec[E]{}
+	}
 	return json.Marshal([]E(v))
 }
 
-// UnmarshalJSONFrom reads a legacy empty array as a nil byte vector.
-// Other values use the default JSON slice decoder.
-func (v *Vec[E]) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
-	if _, isByteVector := any(v).(*Vec[byte]); !isByteVector || dec.PeekKind() != jsontext.KindBeginArray {
-		return errors.ErrUnsupported
+// UnmarshalJSON decodes a slice. Byte vectors accept base64 strings and legacy
+// empty arrays, which decode to nil.
+func (v *Vec[E]) UnmarshalJSON(data []byte) error {
+	if v == nil {
+		return _UnmarshalJSONNilPtrErr
 	}
-	if _, err := dec.ReadToken(); err != nil {
-		return err
+	if _, isByteVector := any(v).(*Vec[byte]); isByteVector {
+		data = bytes.Trim(data, " \t\r\n")
+		if len(data) > 0 && data[0] == '[' {
+			if !bytes.Equal(bytes.TrimLeft(data[1:], " \t\r\n"), []byte("]")) {
+				return _VecByteArrayErr
+			}
+			*v = nil
+			return nil
+		}
 	}
-	end, err := dec.ReadToken()
-	if err != nil {
-		return err
-	}
-	if end.Kind() != jsontext.KindEndArray {
-		return _VecByteArrayErr
-	}
-	*v = nil
-	return nil
+	return json.Unmarshal(data, (*[]E)(v))
 }
 
 // D returns the shared mutable slice; it remains shared until either side reallocates.

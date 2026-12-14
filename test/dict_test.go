@@ -79,7 +79,7 @@ func TestDictViews(t *testing.T) {
 	if n != 1 {
 		t.Errorf("ForEachWhile n = %d", n)
 	}
-	if got := d.Iter().Collect(Dict_[string, int]); !maps.Equal(got, d) {
+	if got := IntactTo(d.Iter(), Dict_[string, int]); !maps.Equal(got, d) {
 		t.Errorf("Iter collect = %v", got)
 	}
 	d.Clear()
@@ -152,7 +152,7 @@ func TestMDictViews(t *testing.T) {
 	if n != 1 {
 		t.Errorf("ForEachWhile n = %d", n)
 	}
-	if got := m.Iter().Collect(Vec_[KV[string, Vec[int]]]); got.Len() != 2 {
+	if got := IntactTo(m.Iter(), Vec_[KV[string, Vec[int]]]); got.Len() != 2 {
 		t.Errorf("Iter collect = %v", got)
 	}
 	m.Clear()
