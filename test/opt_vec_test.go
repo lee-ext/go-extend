@@ -77,7 +77,7 @@ func TestOptVecBasics(t *testing.T) {
 		t.Error("Append(None) after Clear must stay absent")
 	}
 
-	// Shared bitmap byte on value copy / AppendSelf must not make Count() exceed Len().
+	// Value copy / AppendSelf must not make Count() exceed Len().
 	base := OptVec_[int](8)
 	base.Append(Some(1))
 	extended := base.AppendSelf(Some(2))
@@ -141,5 +141,47 @@ func TestOptVecInitIterAndJSON(t *testing.T) {
 	}
 	if err := (*OptVec[int])(nil).UnmarshalJSONFrom(jsontext.NewDecoder(strings.NewReader(`[]`))); err == nil {
 		t.Error("nil OptVec UnmarshalJSONFrom should error")
+	}
+}
+
+func TestOptVecFrom(t *testing.T) {
+	// Empty / nil inputs
+	if v := OptVecFrom[int](nil, nil); !v.Empty() || v.Len() != 0 || v.Count() != 0 {
+		t.Fatalf("OptVecFrom(nil, nil) len=%d count=%d", v.Len(), v.Count())
+	}
+	if v := OptVecFrom([]int{}, []bool{}); !v.Empty() || v.Len() != 0 || v.Count() != 0 {
+		t.Fatalf("OptVecFrom(empty) len=%d count=%d", v.Len(), v.Count())
+	}
+
+	// Mismatched lengths must panic
+	if !panics(func() { OptVecFrom([]int{1, 2}, []bool{true}) }) {
+		t.Error("OptVecFrom should panic when values is longer than present")
+	}
+	if !panics(func() { OptVecFrom([]int{1}, []bool{true, false}) }) {
+		t.Error("OptVecFrom should panic when present is longer than values")
+	}
+
+	// Independent storage across multiple slots
+	values := []int{0, 10, 20, 30, 40, 50, 60, 70, 80, 90}
+	present := []bool{true, false, true, false, false, false, false, false, false, true}
+	v := OptVecFrom(values, present)
+	values[0] = 999
+	present[0] = false
+	present[1] = true
+	if v.Len() != 10 || v.Count() != 3 {
+		t.Fatalf("OptVecFrom len=%d count=%d, want 10, 3", v.Len(), v.Count())
+	}
+	if v.Get(0).Get() != 0 || v.Get(1).IsSome() || v.Get(2).Get() != 20 || v.Get(8).IsSome() || v.Get(9).Get() != 90 {
+		t.Fatalf("OptVecFrom values = %v", v.ToVec())
+	}
+
+	// All absent slots stay valid and mutable
+	allNone := OptVecFrom([]string{"a", "b"}, []bool{false, false})
+	if allNone.Len() != 2 || allNone.Count() != 0 || allNone.Get(0).IsSome() || allNone.Get(1).IsSome() {
+		t.Fatalf("OptVecFrom all false = %v", allNone.ToVec())
+	}
+	allNone.SetSome(1, "ok")
+	if allNone.Count() != 1 || allNone.Get(1).Get() != "ok" {
+		t.Fatalf("OptVecFrom mutate after all false = %v", allNone.ToVec())
 	}
 }

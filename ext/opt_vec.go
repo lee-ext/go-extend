@@ -5,40 +5,34 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"math/bits"
 	"slices"
 )
 
-var _OptVecIndexErr = errors.New("optvec: index out of range")
+var (
+	_OptVecIndexErr       = errors.New("optvec: index out of range")
+	_OptVecLenMismatchErr = errors.New("optvec: values and present lengths differ")
+)
 
-// OptVec stores optional elements using a slice and a presence bitmap.
-// Copies share backing storage until reallocation.
+// OptVec stores optional elements in parallel value and presence slices.
+// Copies share backing slices until reallocation.
 // Concurrent use is unsafe.
 type OptVec[E any] struct {
-	opt BytesBitMap
+	opt []bool
 	es  []E
 }
 
 // OptVec_ creates an empty OptVec with the specified capacity.
 func OptVec_[E any](capacity int) OptVec[E] {
-	byteCap := 0
-	if capacity > 0 {
-		byteCap = (capacity + 7) / 8
-	}
 	return OptVec[E]{
-		opt: BytesBitMap{value: make([]byte, 0, byteCap)},
+		opt: make([]bool, 0, capacity),
 		es:  make([]E, 0, capacity),
 	}
 }
 
 // OptVecInit allocates length slots and optionally initializes them with initFn.
 func OptVecInit[E any](length int, initFn ...func(int) Opt[E]) OptVec[E] {
-	byteLen := 0
-	if length > 0 {
-		byteLen = (length + 7) / 8
-	}
 	vec := OptVec[E]{
-		opt: BytesBitMap{value: make([]byte, 0, byteLen)},
+		opt: make([]bool, length),
 		es:  make([]E, length),
 	}
 	if len(initFn) > 0 && initFn[0] != nil {
@@ -46,7 +40,7 @@ func OptVecInit[E any](length int, initFn ...func(int) Opt[E]) OptVec[E] {
 		for i := range length {
 			if val, ok := fn(i).D(); ok {
 				vec.es[i] = val
-				vec.opt.Set(i, true)
+				vec.opt[i] = true
 			}
 		}
 	}
@@ -60,6 +54,29 @@ func OptVecOf[E any](es ...Opt[E]) OptVec[E] {
 	return vec
 }
 
+// OptVecFrom constructs an OptVec with independent storage from parallel value and presence slices.
+// It panics if values and present have different lengths.
+func OptVecFrom[E any](values []E, present []bool) OptVec[E] {
+	if len(values) != len(present) {
+		panic(_OptVecLenMismatchErr)
+	}
+	length := len(values)
+	if length == 0 {
+		return OptVec[E]{}
+	}
+	es := make([]E, length)
+	opt := slices.Clone(present)
+	for i, ok := range opt {
+		if ok {
+			es[i] = values[i]
+		}
+	}
+	return OptVec[E]{
+		opt: opt,
+		es:  es,
+	}
+}
+
 // Iter returns an iterator over the shared source.
 func (v OptVec[E]) Iter() Iter[Opt[E]] {
 	return Iter[Opt[E]]{ts: v}
@@ -67,8 +84,8 @@ func (v OptVec[E]) Iter() Iter[Opt[E]] {
 
 // ForEach calls fn for each slot.
 func (v OptVec[E]) ForEach(fn func(Opt[E])) {
-	for i := range v.es {
-		if v.opt.Get(i) {
+	for i, ok := range v.opt {
+		if ok {
 			fn(Some(v.es[i]))
 		} else {
 			fn(None[E]())
@@ -78,9 +95,9 @@ func (v OptVec[E]) ForEach(fn func(Opt[E])) {
 
 // ForEachWhile calls fn until it returns false or traversal ends, reporting whether traversal completed.
 func (v OptVec[E]) ForEachWhile(fn func(Opt[E]) bool) bool {
-	for i := range v.es {
+	for i, ok := range v.opt {
 		var opt Opt[E]
-		if v.opt.Get(i) {
+		if ok {
 			opt = Some(v.es[i])
 		}
 		if !fn(opt) {
@@ -107,30 +124,23 @@ func (v OptVec[E]) Empty() bool {
 
 // Count returns the number of present elements.
 func (v OptVec[E]) Count() int {
-	length := len(v.es)
-	if length == 0 || len(v.opt.value) == 0 {
-		return 0
-	}
-	fullBytes := min(length/8, len(v.opt.value))
 	count := 0
-	for _, b := range v.opt.value[:fullBytes] {
-		count += bits.OnesCount8(b)
-	}
-	if rem := length % 8; rem > 0 && fullBytes < len(v.opt.value) {
-		mask := byte((1 << rem) - 1)
-		count += bits.OnesCount8(v.opt.value[fullBytes] & mask)
+	for _, ok := range v.opt {
+		if ok {
+			count++
+		}
 	}
 	return count
 }
 
 // IsSome reports whether the indexed slot is present.
 func (v OptVec[E]) IsSome(index int) bool {
-	return index >= 0 && index < len(v.es) && v.opt.Get(index)
+	return index >= 0 && index < len(v.es) && v.opt[index]
 }
 
 // Get returns the indexed element, or none if absent or out of range.
 func (v OptVec[E]) Get(index int) Opt[E] {
-	if index >= 0 && index < len(v.es) && v.opt.Get(index) {
+	if index >= 0 && index < len(v.es) && v.opt[index] {
 		return Some(v.es[index])
 	}
 	return None[E]()
@@ -153,12 +163,10 @@ func (v *OptVec[E]) Set(index int, element Opt[E]) {
 	}
 	if val, ok := element.D(); ok {
 		v.es[index] = val
-		v.opt.Set(index, true)
+		v.opt[index] = true
 	} else {
 		v.es[index] = *new(E)
-		if index < v.opt.Len() {
-			v.opt.Set(index, false)
-		}
+		v.opt[index] = false
 	}
 }
 
@@ -168,7 +176,7 @@ func (v *OptVec[E]) SetSome(index int, value E) {
 		panic(_OptVecIndexErr)
 	}
 	v.es[index] = value
-	v.opt.Set(index, true)
+	v.opt[index] = true
 }
 
 // SetNone clears the indexed slot; it panics if index is out of range.
@@ -177,22 +185,17 @@ func (v *OptVec[E]) SetNone(index int) {
 		panic(_OptVecIndexErr)
 	}
 	v.es[index] = *new(E)
-	if index < v.opt.Len() {
-		v.opt.Set(index, false)
-	}
+	v.opt[index] = false
 }
 
 // Append appends an optional slot, growing storage if needed.
 func (v *OptVec[E]) Append(element Opt[E]) {
-	index := len(v.es)
 	if val, ok := element.D(); ok {
 		v.es = append(v.es, val)
-		v.opt.Set(index, true)
+		v.opt = append(v.opt, true)
 	} else {
 		v.es = append(v.es, *new(E))
-		if index < v.opt.Len() {
-			v.opt.Set(index, false)
-		}
+		v.opt = append(v.opt, false)
 	}
 }
 
@@ -202,10 +205,7 @@ func (v *OptVec[E]) Appends(elements ...Opt[E]) {
 		return
 	}
 	v.es = slices.Grow(v.es, len(elements))
-	neededBytes := (len(v.es) + len(elements) + 7) / 8
-	if growBytes := neededBytes - len(v.opt.value); growBytes > 0 {
-		v.opt.value = slices.Grow(v.opt.value, growBytes)
-	}
+	v.opt = slices.Grow(v.opt, len(elements))
 	for _, element := range elements {
 		v.Append(element)
 	}
@@ -224,15 +224,13 @@ func (v *OptVec[E]) Pop() Opt[E] {
 	}
 	last := len(v.es) - 1
 	var res Opt[E]
-	if v.opt.Get(last) {
+	if v.opt[last] {
 		res = Some(v.es[last])
-		v.opt.Set(last, false)
 	}
 	v.es[last] = *new(E)
+	v.opt[last] = false
 	v.es = v.es[:last]
-	if needed := (last + 7) / 8; len(v.opt.value) > needed {
-		v.opt.value = v.opt.value[:needed]
-	}
+	v.opt = v.opt[:last]
 	return res
 }
 
@@ -240,14 +238,14 @@ func (v *OptVec[E]) Pop() Opt[E] {
 func (v *OptVec[E]) Clear() {
 	clear(v.es)
 	v.es = v.es[:0]
-	clear(v.opt.value)
-	v.opt.value = v.opt.value[:0]
+	clear(v.opt)
+	v.opt = v.opt[:0]
 }
 
 // Clone returns an independent shallow copy.
 func (v OptVec[E]) Clone() OptVec[E] {
 	return OptVec[E]{
-		opt: BytesBitMap{value: slices.Clone(v.opt.value)},
+		opt: slices.Clone(v.opt),
 		es:  slices.Clone(v.es),
 	}
 }
@@ -255,8 +253,8 @@ func (v OptVec[E]) Clone() OptVec[E] {
 // ToVec returns a new vector of options; element copies are shallow.
 func (v OptVec[E]) ToVec() Vec[Opt[E]] {
 	rs := make(Vec[Opt[E]], len(v.es))
-	for i := range v.es {
-		if v.opt.Get(i) {
+	for i, ok := range v.opt {
+		if ok {
 			rs[i] = Some(v.es[i])
 		}
 	}
@@ -268,8 +266,8 @@ func (v OptVec[E]) MarshalJSONTo(enc *jsontext.Encoder) error {
 	if err := enc.WriteToken(jsontext.BeginArray); err != nil {
 		return err
 	}
-	for i := range v.es {
-		if v.opt.Get(i) {
+	for i, ok := range v.opt {
+		if ok {
 			if err := json.MarshalEncode(enc, v.es[i]); err != nil {
 				return err
 			}

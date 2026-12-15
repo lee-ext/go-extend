@@ -63,10 +63,10 @@ func main() {
 }
 ```
 
-#### `OptVec` (Presence-Bitmap Optional Vector)
+#### `OptVec` (Optional-Element Vector)
 
 ```go
-ov := ext.OptVecOf(ext.Some(10), ext.None[int](), ext.Some(30))
+ov := ext.OptVecFrom([]int{10, 0, 30}, []bool{true, false, true})
 ov.SetSome(1, 20)
 ov.SetNone(0)
 fmt.Println(ov.Len(), ov.Count(), ov.Get(1)) // 3 2 some(20)
