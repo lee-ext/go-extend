@@ -1,6 +1,7 @@
 package ext
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
 	"maps"
@@ -10,12 +11,12 @@ import (
 // Concurrent use is unsafe.
 type Set[E comparable] map[E]Unit
 
-// Set_ constructs a Set value.
+// Set_ creates an empty Set with the specified capacity.
 func Set_[E comparable](capacity int) Set[E] {
 	return make(Set[E], capacity)
 }
 
-// SetOf constructs a container from the supplied elements.
+// SetOf constructs a Set from the supplied elements.
 func SetOf[E comparable](es ...E) Set[E] {
 	s := make(map[E]Unit, len(es))
 	for _, e := range es {
@@ -36,13 +37,14 @@ func (s Set[E]) ForEach(fn func(E)) {
 	}
 }
 
-// ForEachWhile calls fn until it returns false or traversal ends.
-func (s Set[E]) ForEachWhile(fn func(E) bool) {
+// ForEachWhile calls fn until it returns false or traversal ends, reporting whether traversal completed.
+func (s Set[E]) ForEachWhile(fn func(E) bool) bool {
 	for e := range s {
 		if !fn(e) {
-			return
+			return false
 		}
 	}
+	return true
 }
 
 // Len returns the number of elements.
@@ -74,7 +76,7 @@ func (s Set[E]) Contains(element E) bool {
 // Or returns a new set containing the union.
 func (s Set[E]) Or(other Set[E]) Set[E] {
 	s0, s1 := s, other
-	// Select a larger Set[E] as a baseline
+	// Clone the larger set as the base.
 	if s0.Len() < s1.Len() {
 		s0, s1 = s1, s0
 	}
@@ -88,7 +90,7 @@ func (s Set[E]) Or(other Set[E]) Set[E] {
 // And returns a new set containing the intersection.
 func (s Set[E]) And(other Set[E]) Set[E] {
 	s0, s1 := s, other
-	// Choose a smaller Set[E] as the baseline for iteration
+	// Iterate over the smaller set.
 	if s0.Len() < s1.Len() {
 		s0, s1 = s1, s0
 	}
@@ -104,7 +106,7 @@ func (s Set[E]) And(other Set[E]) Set[E] {
 // Sub returns a new set containing elements absent from other.
 func (s Set[E]) Sub(other Set[E]) Set[E] {
 	if s.Len() < other.Len()*2 {
-		// When the Set[E] is small, check them one by one
+		// Probe other directly when s is not much larger.
 		s_ := Set_[E]((s.Len() + 1) / 2)
 		for e := range s {
 			if !other.Contains(e) {
@@ -113,7 +115,7 @@ func (s Set[E]) Sub(other Set[E]) Set[E] {
 		}
 		return s_
 	}
-	// Clone the current Set[E] and remove elements from another Set[E]
+	// Clone s and remove elements present in other.
 	s_ := s.clone()
 	for e := range other {
 		s_.Remove(e)
@@ -124,7 +126,7 @@ func (s Set[E]) Sub(other Set[E]) Set[E] {
 // Xor returns a new set containing the symmetric difference.
 func (s Set[E]) Xor(other Set[E]) Set[E] {
 	s0, s1 := s, other
-	// Select a larger Set[E] as a baseline
+	// Clone the larger set as the base.
 	if s0.Len() < s1.Len() {
 		s0, s1 = s1, s0
 	}
@@ -139,7 +141,7 @@ func (s Set[E]) Xor(other Set[E]) Set[E] {
 	return s_
 }
 
-// ToVec returns a new vector containing the elements; element copies are shallow.
+// ToVec returns elements in a new vector with unspecified order; element copies are shallow.
 func (s Set[E]) ToVec() Vec[E] {
 	v := Vec_[E](len(s))
 	for e := range s {
@@ -162,6 +164,9 @@ func (s Set[E]) Clear() {
 
 // AppendSelf adds an element and returns the updated container.
 func (s Set[E]) AppendSelf(element E) Set[E] {
+	if s == nil {
+		s = Set_[E](1)
+	}
 	s[element] = Unit{}
 	return s
 }
@@ -171,17 +176,50 @@ func (s Set[E]) String() string {
 	return fmt.Sprintf("set%v", s.ToVec())
 }
 
-// MarshalJSON encodes the value as JSON.
-func (s Set[E]) MarshalJSON() ([]byte, error) {
-	return json.Marshal(s.ToVec())
+// MarshalJSONTo encodes the set elements as a JSON array.
+func (s Set[E]) MarshalJSONTo(enc *jsontext.Encoder) error {
+	if err := enc.WriteToken(jsontext.BeginArray); err != nil {
+		return err
+	}
+	for e := range s {
+		if err := json.MarshalEncode(enc, e); err != nil {
+			return err
+		}
+	}
+	return enc.WriteToken(jsontext.EndArray)
 }
 
-// UnmarshalJSON decodes JSON into the receiver.
-func (s *Set[E]) UnmarshalJSON(data []byte) error {
-	vec := Vec[E]{}
-	err := json.Unmarshal(data, &vec)
-	if err == nil {
-		*s = SetOf[E](vec...)
+// UnmarshalJSONFrom decodes a JSON array or null into the receiver.
+func (s *Set[E]) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	switch dec.PeekKind() {
+	case jsontext.KindNull:
+		if _, err := dec.ReadToken(); err != nil {
+			return err
+		}
+		*s = Set_[E](0)
+		return nil
+	case jsontext.KindBeginArray:
+		if _, err := dec.ReadToken(); err != nil {
+			return err
+		}
+		next := Set_[E](0)
+		for dec.PeekKind() != jsontext.KindEndArray {
+			var elem E
+			if err := json.UnmarshalDecode(dec, &elem); err != nil {
+				return err
+			}
+			next[elem] = Unit{}
+		}
+		if _, err := dec.ReadToken(); err != nil {
+			return err
+		}
+		*s = next
+		return nil
+	default:
+		kind := dec.PeekKind()
+		if err := dec.SkipValue(); err != nil {
+			return err
+		}
+		return fmt.Errorf("set: expected JSON array or null, got %v", kind)
 	}
-	return err
 }

@@ -7,7 +7,7 @@ func Try(err error) {
 	}
 }
 
-// Try1 returns the values or panics if e is non-nil.
+// Try1 returns t0 or panics if e is non-nil.
 func Try1[E0 any](t0 E0, e error) E0 {
 	Try(e)
 	return t0

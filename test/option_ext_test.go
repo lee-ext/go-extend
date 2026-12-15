@@ -1,9 +1,11 @@
 package test
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 
 	. "github.com/lee-ext/go-extend/ext"
@@ -37,6 +39,43 @@ func TestOptSomeNone(t *testing.T) {
 	}
 	if Opt_(3, true).Get() != 3 || Opt_(3, false).IsSome() {
 		t.Error("bad Opt_")
+	}
+	if Opt_(3, false) != None[int]() {
+		t.Error("Opt_(3, false) must equal None[int]()")
+	}
+	if v, ok := Opt_(3, false).D(); v != 0 || ok {
+		t.Errorf("Opt_(3, false).D() = %v, %v, want 0, false", v, ok)
+	}
+}
+
+func TestOptJSON(t *testing.T) {
+	if b, err := json.Marshal(Some(42)); err != nil || string(b) != "42" {
+		t.Errorf("Marshal(Some) = %s, %v", b, err)
+	}
+	if b, err := json.Marshal(None[int]()); err != nil || string(b) != "null" {
+		t.Errorf("Marshal(None) = %s, %v", b, err)
+	}
+	if b, err := json.Marshal(Some(42), json.StringifyNumbers(true)); err != nil || string(b) != `"42"` {
+		t.Errorf("Marshal(Some, StringifyNumbers) = %s, %v", b, err)
+	}
+	var got Opt[int]
+	if err := json.Unmarshal([]byte(`"99"`), &got, json.StringifyNumbers(true)); err != nil || !got.IsSome() || got.Get() != 99 {
+		t.Errorf("Unmarshal(StringifyNumbers) = %v, %v", got, err)
+	}
+	if err := json.Unmarshal([]byte(`null`), &got); err != nil || !got.IsNone() {
+		t.Errorf("Unmarshal(null) = %v, %v", got, err)
+	}
+	if err := (*Opt[int])(nil).UnmarshalJSONFrom(jsontext.NewDecoder(strings.NewReader(`1`))); err == nil {
+		t.Error("nil Opt UnmarshalJSONFrom should error")
+	}
+
+	type payload struct {
+		A Opt[int] `json:"a,omitzero"`
+		B Opt[int] `json:"b,omitzero"`
+	}
+	b, err := json.Marshal(payload{A: None[int](), B: Some(0)})
+	if err != nil || string(b) != `{"b":0}` {
+		t.Errorf("Opt omitzero = %s, %v", b, err)
 	}
 }
 
@@ -141,7 +180,7 @@ func TestOptU(t *testing.T) {
 	if err := json.Unmarshal([]byte(`x`), &got); err == nil {
 		t.Error("Unmarshal should fail on bad input")
 	}
-	if err := (*OptU[uint32])(nil).UnmarshalJSON([]byte(`1`)); err == nil {
+	if err := (*OptU[uint32])(nil).UnmarshalJSONFrom(jsontext.NewDecoder(strings.NewReader(`1`))); err == nil {
 		t.Error("nil pointer Unmarshal should error")
 	}
 }
@@ -237,7 +276,7 @@ func TestOptI(t *testing.T) {
 	if err := json.Unmarshal([]byte(`zz`), &got); err == nil {
 		t.Error("Unmarshal should fail on bad input")
 	}
-	if err := (*OptI[int16])(nil).UnmarshalJSON([]byte(`1`)); err == nil {
+	if err := (*OptI[int16])(nil).UnmarshalJSONFrom(jsontext.NewDecoder(strings.NewReader(`1`))); err == nil {
 		t.Error("nil pointer Unmarshal should error")
 	}
 }
@@ -268,8 +307,11 @@ func TestOptF(t *testing.T) {
 	if !panics(func() { n.Get() }) {
 		t.Error("OptF none Get should panic")
 	}
-	if got := o.Opt(); got.Get() != -1.5 || !got.IsSome() {
-		t.Errorf("OptF.Opt = %v", got)
+	if got := o.ToOpt(); got.Get() != -1.5 || !got.IsSome() {
+		t.Errorf("OptF.ToOpt = %v", got)
+	}
+	if got := n.ToOpt(); got.IsSome() {
+		t.Errorf("OptF none ToOpt = %v", got)
 	}
 	f32 := OptF_[float32](1.25, true)
 	if f32.Get() != 1.25 || !f32.IsSome() {
@@ -300,33 +342,61 @@ func TestOptF(t *testing.T) {
 	if err := json.Unmarshal([]byte(`nope`), &got); err == nil {
 		t.Error("Unmarshal should fail on bad input")
 	}
-	if err := (*OptF[float64])(nil).UnmarshalJSON([]byte(`1`)); err == nil {
+	if err := (*OptF[float64])(nil).UnmarshalJSONFrom(jsontext.NewDecoder(strings.NewReader(`1`))); err == nil {
 		t.Error("nil pointer Unmarshal should error")
 	}
 }
 
 func TestCompactOptionsUseJSONSyntax(t *testing.T) {
+	var uBad OptU[uint8]
+	if err := json.Unmarshal([]byte("01"), &uBad); err == nil {
+		t.Errorf("OptU accepted an invalid leading zero: %v", uBad)
+	}
 	u := OptU_[uint8](7, true)
-	if err := u.UnmarshalJSON([]byte("01")); err == nil || u.Get() != 7 {
-		t.Errorf("OptU accepted an invalid leading zero: %v, %v", u, err)
+	if err := json.Unmarshal([]byte(`"7"`), &u); err == nil || u.Get() != 7 {
+		t.Errorf("OptU accepted string without StringifyNumbers: %v, %v", u, err)
 	}
 	i := OptI_[int8](-7, true)
-	if err := i.UnmarshalJSON([]byte("+1")); err == nil || i.Get() != -7 {
+	if err := json.Unmarshal([]byte("+1"), &i); err == nil || i.Get() != -7 {
 		t.Errorf("OptI accepted an invalid plus sign: %v, %v", i, err)
 	}
+	var fBad OptF[float64]
+	if err := json.Unmarshal([]byte("0x1p2"), &fBad); err == nil {
+		t.Errorf("OptF accepted hex float: %v", fBad)
+	}
 	f := OptF_[float64](7, true)
-	for _, input := range []string{"0x1p2", "NaN", "+Inf", `"4"`} {
-		if err := f.UnmarshalJSON([]byte(input)); err == nil || f.Get() != 7 {
-			t.Errorf("OptF.UnmarshalJSON(%s) = %v, %v", input, f, err)
+	for _, input := range []string{"NaN", "+Inf", `"4"`} {
+		if err := json.Unmarshal([]byte(input), &f); err == nil || f.Get() != 7 {
+			t.Errorf("OptF.Unmarshal(%s) = %v, %v", input, f, err)
 		}
 	}
-	if err := f.UnmarshalJSON([]byte(" \nnull\t")); err != nil || f.Get() != 7 {
-		t.Errorf("OptF.UnmarshalJSON(null) = %v, %v", f, err)
+	if err := json.Unmarshal([]byte(" \nnull\t"), &f); err != nil || f.Get() != 7 {
+		t.Errorf("OptF.Unmarshal(null) = %v, %v", f, err)
 	}
 	for _, value := range []float64{math.Inf(-1), math.Inf(1), math.NaN()} {
-		if data, err := OptF_[float64](value, true).MarshalJSON(); err == nil {
-			t.Errorf("OptF.MarshalJSON(%v) returned %q without an error", value, data)
+		if data, err := json.Marshal(OptF_[float64](value, true)); err == nil {
+			t.Errorf("OptF.Marshal(%v) returned %q without an error", value, data)
 		}
+	}
+
+	// JSON v2 StringifyNumbers option propagation
+	if data, err := json.Marshal(u, json.StringifyNumbers(true)); err != nil || string(data) != `"7"` {
+		t.Errorf("OptU Marshal StringifyNumbers = %s, %v", data, err)
+	}
+	if err := json.Unmarshal([]byte(`"42"`), &u, json.StringifyNumbers(true)); err != nil || u.Get() != 42 {
+		t.Errorf("OptU Unmarshal StringifyNumbers = %v, %v", u, err)
+	}
+	if data, err := json.Marshal(i, json.StringifyNumbers(true)); err != nil || string(data) != `"-7"` {
+		t.Errorf("OptI Marshal StringifyNumbers = %s, %v", data, err)
+	}
+	if err := json.Unmarshal([]byte(`"-12"`), &i, json.StringifyNumbers(true)); err != nil || i.Get() != -12 {
+		t.Errorf("OptI Unmarshal StringifyNumbers = %v, %v", i, err)
+	}
+	if data, err := json.Marshal(f, json.StringifyNumbers(true)); err != nil || string(data) != `"7"` {
+		t.Errorf("OptF Marshal StringifyNumbers = %s, %v", data, err)
+	}
+	if err := json.Unmarshal([]byte(`"1.25"`), &f, json.StringifyNumbers(true)); err != nil || f.Get() != 1.25 {
+		t.Errorf("OptF Unmarshal StringifyNumbers = %v, %v", f, err)
 	}
 }
 
@@ -353,5 +423,54 @@ func testOptFZeroRoundTrip[T float32 | float64](t *testing.T) {
 		if err := json.Unmarshal(encoded, &decoded); err != nil || !decoded.IsSome() || decoded.Get() != 0 || math.Signbit(float64(decoded.Get())) {
 			t.Errorf("Unmarshal(%s) = %v, %v, want present positive zero", encoded, decoded, err)
 		}
+	}
+}
+
+func TestCompactOptSymmetryAndCustomTypes(t *testing.T) {
+	type myU uint32
+	type myI int32
+	type myF float64
+
+	u := OptU_[myU](10, true)
+	if v, ok := u.D(); !ok || v != 10 || u.ToOpt().Get() != 10 {
+		t.Fatalf("OptU custom D/ToOpt = %v, %v", v, ok)
+	}
+	u.Clear()
+	if v, ok := u.D(); ok || v != 0 || u.ToOpt().IsSome() {
+		t.Fatalf("OptU Clear = %v, %v", v, ok)
+	}
+
+	i := OptI_[myI](-5, true)
+	if v, ok := i.D(); !ok || v != -5 || i.ToOpt().Get() != -5 {
+		t.Fatalf("OptI custom D/ToOpt = %v, %v", v, ok)
+	}
+	i.Clear()
+	if v, ok := i.D(); ok || v != 0 || i.ToOpt().IsSome() {
+		t.Fatalf("OptI Clear = %v, %v", v, ok)
+	}
+
+	f := OptF_[myF](0, true)
+	var fNone OptF[myF]
+	if f.Equal(fNone) || fNone.Equal(f) || !f.Equal(OptF_[myF](0, true)) || !fNone.Equal(OptF[myF]{}) {
+		t.Error("OptF.Equal failed to distinguish Some(0) and None")
+	}
+	if !f.IsSome() || f.IsZero() || !fNone.IsZero() {
+		t.Error("OptF.IsZero failed")
+	}
+	if v, ok := f.D(); !ok || v != 0 || f.ToOpt().Get() != 0 {
+		t.Fatalf("OptF custom D/ToOpt = %v, %v", v, ok)
+	}
+	f.Clear()
+	if v, ok := f.D(); ok || v != 0 || f.ToOpt().IsSome() {
+		t.Fatalf("OptF Clear = %v, %v", v, ok)
+	}
+
+	type floatPayload struct {
+		A OptF[float64] `json:"a,omitzero"`
+		B OptF[float64] `json:"b,omitzero"`
+	}
+	b, err := json.Marshal(floatPayload{A: OptF[float64]{}, B: OptF_[float64](0, true)})
+	if err != nil || string(b) != `{"b":0}` {
+		t.Errorf("OptF omitzero = %s, %v", b, err)
 	}
 }

@@ -8,8 +8,8 @@ type Actor struct {
 }
 
 // Actor_ creates an actor with the specified queue capacity and panic handler.
-func Actor_(cap int, deferFn func(any)) Actor {
-	actor := Actor{make(chan func(), cap)}
+func Actor_(capacity int, deferFn func(any)) Actor {
+	actor := Actor{make(chan func(), capacity)}
 	go actor.receive(deferFn)
 	return actor
 }
@@ -18,10 +18,12 @@ func (a Actor) receive(deferFn func(any)) {
 	defer func() {
 		r := recover()
 		if r != nil {
-			deferFn(r)
 			time.AfterFunc(time.Second, func() {
-				go a.receive(deferFn)
+				a.receive(deferFn)
 			})
+			if deferFn != nil {
+				deferFn(r)
+			}
 		}
 	}()
 	for fn := range a.ch {

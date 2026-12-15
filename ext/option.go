@@ -1,6 +1,8 @@
 package ext
 
 import (
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 )
@@ -15,7 +17,10 @@ type Opt[T any] struct {
 
 // Opt_ constructs an option using b as the presence flag.
 func Opt_[T any](t T, b bool) Opt[T] {
-	return Opt[T]{t, b}
+	if b {
+		return Opt[T]{t, true}
+	}
+	return Opt[T]{}
 }
 
 // PtrToOpt copies the pointed-to value into an option, or returns none for nil.
@@ -51,7 +56,12 @@ func (o Opt[T]) IsNone() bool {
 	return !o.b
 }
 
-// ToVec returns a new vector containing the elements; element copies are shallow.
+// IsZero reports whether the option is none, for encoding/json/v2 omitzero.
+func (o Opt[T]) IsZero() bool {
+	return !o.b
+}
+
+// ToVec returns a single-element vector when present, or an empty vector when none.
 func (o Opt[T]) ToVec() Vec[T] {
 	if o.IsSome() {
 		return VecOf(o.v)
@@ -98,6 +108,34 @@ func (o *Opt[T]) Take() Opt[T] {
 	return o_
 }
 
+// MarshalJSONTo encodes the value as JSON, or null if none.
+func (o Opt[T]) MarshalJSONTo(enc *jsontext.Encoder) error {
+	if o.IsSome() {
+		return json.MarshalEncode(enc, o.v)
+	}
+	return enc.WriteToken(jsontext.Null)
+}
+
+// UnmarshalJSONFrom decodes a JSON value into Some, or null into none.
+func (o *Opt[T]) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	if o == nil {
+		return _UnmarshalJSONNilPtrErr
+	}
+	if dec.PeekKind() == jsontext.KindNull {
+		if _, err := dec.ReadToken(); err != nil {
+			return err
+		}
+		*o = None[T]()
+		return nil
+	}
+	var value T
+	if err := json.UnmarshalDecode(dec, &value); err != nil {
+		return err
+	}
+	*o = Some(value)
+	return nil
+}
+
 // String returns a textual representation.
 func (o Opt[T]) String() string {
 	if o.IsSome() {
@@ -131,7 +169,7 @@ func (o NzOpt[T]) IsNone() bool {
 	return o.v == *new(T)
 }
 
-// ToVec returns a new vector containing the elements; element copies are shallow.
+// ToVec returns a single-element vector when present, or an empty vector when none.
 func (o NzOpt[T]) ToVec() Vec[T] {
 	if o.IsSome() {
 		return VecOf(o.v)

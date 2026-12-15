@@ -334,3 +334,25 @@ func TestLaunchSturdyRecoversPanic(t *testing.T) {
 		t.Errorf("deferFn should observe panic, recovered = %d", recovered.Load())
 	}
 }
+
+func TestLaunchSturdyMinDelayAndNilDefer(t *testing.T) {
+	var first, second atomic.Int64
+	done := Promise_[Unit]()
+	var count atomic.Int64
+	LaunchSturdy(func() {
+		now := time.Now().UnixNano()
+		switch count.Add(1) {
+		case 1:
+			first.Store(now)
+			panic("nil defer test")
+		case 2:
+			second.Store(now)
+			done.Complete(Unit{})
+		}
+	}, nil, 0)
+	done.Await()
+	elapsed := time.Duration(second.Load() - first.Load())
+	if elapsed < 90*time.Millisecond {
+		t.Errorf("LaunchSturdy delay = %v, want >= 100ms minimum", elapsed)
+	}
+}

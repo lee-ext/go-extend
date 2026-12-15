@@ -19,6 +19,9 @@ func TestVecConstruct(t *testing.T) {
 	if v := VecInit[int](3); !slices.Equal(v, Vec[int]{0, 0, 0}) {
 		t.Errorf("VecInit zero = %v", v)
 	}
+	if v := VecInit[int](3, nil); !slices.Equal(v, Vec[int]{0, 0, 0}) {
+		t.Errorf("VecInit nil fn = %v", v)
+	}
 	if v := VecInit(3, func(i int) int { return i * i }); !slices.Equal(v, Vec[int]{0, 1, 4}) {
 		t.Errorf("VecInit fn = %v", v)
 	}
@@ -222,8 +225,33 @@ func TestRevVecEndpointsAndJSON(t *testing.T) {
 		t.Errorf("Marshal changed source: %v", v)
 	}
 	var decoded RevVec[int]
-	if err := json.Unmarshal(data, &decoded); err != nil || !slices.Equal(decoded.Vec, v) {
-		t.Errorf("Unmarshal(reverse) = %v, %v, want backing order %v", decoded.Vec, err, v)
+	if err := json.Unmarshal(data, &decoded); err != nil || !slices.Equal(decoded.ToVec(), []int{3, 9, 1}) {
+		t.Errorf("Unmarshal(reverse) = %v, %v, want view order [3 9 1]", decoded.ToVec(), err)
+	}
+	if decoded.Cap() < 3 || !decoded.ContainsFunc(func(x int) bool { return x == 9 }) || decoded.ContainsFunc(func(x int) bool { return x == 2 }) {
+		t.Errorf("RevVec Cap/ContainsFunc mismatch: cap=%d", decoded.Cap())
+	}
+	if v.ToIndexed().Cap() < 3 {
+		t.Errorf("IdxVec Cap mismatch: cap=%d", v.ToIndexed().Cap())
+	}
+	// JSON v2 options propagation for RevVec (Marshal + Unmarshal)
+	strData, err := json.Marshal(rev, json.StringifyNumbers(true))
+	if err != nil || string(strData) != `["3","9","1"]` {
+		t.Errorf("Marshal(reverse, StringifyNumbers) = %s, %v", strData, err)
+	}
+	var decodedStr RevVec[int]
+	if err := json.Unmarshal(strData, &decodedStr, json.StringifyNumbers(true)); err != nil || !slices.Equal(decodedStr.ToVec(), []int{3, 9, 1}) {
+		t.Errorf("Unmarshal(reverse, StringifyNumbers) = %v, %v", decodedStr.ToVec(), err)
+	}
+	// Byte RevVec round-trip
+	revBytes := VecOf[byte](1, 2, 3).ToReverse()
+	bData, err := json.Marshal(revBytes)
+	if err != nil {
+		t.Fatalf("Marshal(RevVec[byte]) err = %v", err)
+	}
+	var decodedBytes RevVec[byte]
+	if err := json.Unmarshal(bData, &decodedBytes); err != nil || !slices.Equal(decodedBytes.ToVec(), []byte{3, 2, 1}) {
+		t.Errorf("Unmarshal(RevVec[byte]) = %v, %v", decodedBytes.ToVec(), err)
 	}
 	for _, empty := range []Vec[int]{nil, {}} {
 		rev := empty.ToReverse()
@@ -289,6 +317,18 @@ func TestVecJSON(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(`["6","7"]`), &v, json.StringifyNumbers(true)); err != nil || !slices.Equal(v, VecOf(6, 7)) {
 		t.Errorf("Unmarshal with StringifyNumbers = %v, %v", v, err)
+	}
+	if b, err := json.Marshal(VecOf(6, 7), json.StringifyNumbers(true)); err != nil || string(b) != `["6","7"]` {
+		t.Errorf("Vec Marshal with StringifyNumbers = %s, %v", b, err)
+	}
+	if b, err := json.Marshal(Vec[int](nil), json.FormatNilSliceAsNull(true)); err != nil || string(b) != "null" {
+		t.Errorf("Vec Marshal nil with FormatNilSliceAsNull = %s, %v", b, err)
+	}
+	if b, err := json.Marshal(CmpVecOf(6, 7), json.StringifyNumbers(true)); err != nil || string(b) != `["6","7"]` {
+		t.Errorf("CmpVec Marshal with StringifyNumbers = %s, %v", b, err)
+	}
+	if b, err := json.Marshal(CmpVec[int](nil), json.FormatNilSliceAsNull(true)); err != nil || string(b) != "null" {
+		t.Errorf("CmpVec Marshal nil with FormatNilSliceAsNull = %s, %v", b, err)
 	}
 }
 
@@ -409,6 +449,9 @@ func TestCmpVec(t *testing.T) {
 	}
 	if c := CmpVecInit(2, func(i int) int { return i + 1 }); !slices.Equal(c, CmpVec[int]{1, 2}) {
 		t.Errorf("CmpVecInit = %c", c)
+	}
+	if c := CmpVecInit[int](2, nil); !slices.Equal(c, CmpVec[int]{0, 0}) {
+		t.Errorf("CmpVecInit nil fn = %v", c)
 	}
 	if c := CmpVec_[int](4); c.Len() != 0 || c.Cap() != 4 {
 		t.Errorf("CmpVec_ len=%d cap=%d", c.Len(), c.Cap())

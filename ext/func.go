@@ -64,12 +64,14 @@ func MapWhileTo[T, R any, TS Iterator[T], RS FromIterator[R, RS]](
 // Flatten collects nested iterators into a new vector; the outer source must support repeated
 // traversal.
 func Flatten[T any, TS Iterator[T], TG Iterator[TS]](tg TG) Vec[T] {
-	rs := Vec_[T](Reduce(tg, 0,
-		func(l int, r TS) int {
-			return l + r.Len()
-		}))
+	total := 0
 	tg.ForEach(func(ts TS) {
-		ts.ForEach(rs.Append)
+		total += ts.Len()
+	})
+	rs := Vec_[T](total)
+	appendFn := rs.Append
+	tg.ForEach(func(ts TS) {
+		ts.ForEach(appendFn)
 	})
 	return rs
 }
@@ -79,28 +81,56 @@ func Flatten[T any, TS Iterator[T], TG Iterator[TS]](tg TG) Vec[T] {
 func FlattenTo[T any, TS Iterator[T], TG Iterator[TS], FlatTS FromIterator[T, FlatTS]](
 	tg TG, toFn func(int) FlatTS,
 ) FlatTS {
-	rs := toFn(Reduce(tg, 0,
-		func(l int, r TS) int {
-			return l + r.Len()
-		}))
+	total := 0
 	tg.ForEach(func(ts TS) {
-		ts.ForEach(func(t T) {
-			rs = rs.AppendSelf(t)
-		})
+		total += ts.Len()
+	})
+	rs := toFn(total)
+	appendFn := func(t T) {
+		rs = rs.AppendSelf(t)
+	}
+	tg.ForEach(func(ts TS) {
+		ts.ForEach(appendFn)
 	})
 	return rs
 }
 
 // FlatMap maps elements to nested iterators and collects their elements into a new vector.
 func FlatMap[T, R any, TS Iterator[T], RS Iterator[R]](ts TS, fn func(T) RS) Vec[R] {
-	return Flatten[R](Map(ts, fn))
+	total := 0
+	rg := Vec_[RS](ts.Len())
+	ts.ForEach(func(t T) {
+		sub := fn(t)
+		total += sub.Len()
+		rg.Append(sub)
+	})
+	rs := Vec_[R](total)
+	appendFn := rs.Append
+	for _, sub := range rg {
+		sub.ForEach(appendFn)
+	}
+	return rs
 }
 
 // FlatMapTo maps elements to nested iterators and collects their elements into the destination.
 func FlatMapTo[T, R any, TS Iterator[T], RS Iterator[R], FlatRS FromIterator[R, FlatRS]](
 	ts TS, fn func(T) RS, toFn func(int) FlatRS,
 ) FlatRS {
-	return FlattenTo(Map(ts, fn), toFn)
+	total := 0
+	rg := Vec_[RS](ts.Len())
+	ts.ForEach(func(t T) {
+		sub := fn(t)
+		total += sub.Len()
+		rg.Append(sub)
+	})
+	rs := toFn(total)
+	appendFn := func(r R) {
+		rs = rs.AppendSelf(r)
+	}
+	for _, sub := range rg {
+		sub.ForEach(appendFn)
+	}
+	return rs
 }
 
 // Filter collects elements matching fn into a new vector.
@@ -161,21 +191,26 @@ func Reduce[T, R any, TS Iterator[T]](ts TS, seed R, fn func(R, T) R) R {
 
 // ToDict indexes elements by the keys returned by kFn.
 func ToDict[K comparable, T any, TS Iterator[T]](ts TS, kFn func(T) K) Dict[K, T] {
-	return MapTo(ts, func(t T) KV[K, T] {
-		return KV_(kFn(t), t)
-	}, Dict_[K, T])
+	dict := Dict_[K, T](ts.Len())
+	ts.ForEach(func(t T) {
+		dict[kFn(t)] = t
+	})
+	return dict
 }
 
 // VToDict collects key-value pairs returned by kvFn into a dictionary.
 func VToDict[K comparable, V, T any, TS Iterator[T]](ts TS, kvFn func(T) (K, V)) Dict[K, V] {
-	return MapTo(ts, func(t T) KV[K, V] {
-		return KV_(kvFn(t))
-	}, Dict_[K, V])
+	dict := Dict_[K, V](ts.Len())
+	ts.ForEach(func(t T) {
+		k, v := kvFn(t)
+		dict[k] = v
+	})
+	return dict
 }
 
 // GroupBy groups elements by the keys returned by kFn.
 func GroupBy[K comparable, T any, TS Iterator[T]](ts TS, kFn func(T) K) MDict[K, T] {
-	dict := MDict_[K, T](4)
+	dict := MDict_[K, T](filterLen(ts.Len()))
 	ts.ForEach(func(t T) {
 		dict.Store(kFn(t), t)
 	})
@@ -184,16 +219,18 @@ func GroupBy[K comparable, T any, TS Iterator[T]](ts TS, kFn func(T) K) MDict[K,
 
 // VGroupBy groups mapped values by the keys returned by kvFn.
 func VGroupBy[K comparable, V, T any, TS Iterator[T]](ts TS, kvFn func(T) (K, V)) MDict[K, V] {
-	dict := MDict_[K, V](4)
+	dict := MDict_[K, V](filterLen(ts.Len()))
 	ts.ForEach(func(t T) {
 		dict.Store(kvFn(t))
 	})
 	return dict
 }
 
-// Estimate the length
+// filterLen estimates an initial capacity for filtered results.
 func filterLen(length int) int {
 	switch {
+	case length <= 0:
+		return 0
 	case length < 8:
 		return length
 	case length < 32:

@@ -11,7 +11,7 @@ func DeferFn_(r any) {
 	case nil:
 		break
 	case error:
-		fmt.Printf("Error: %v\n", e.Error())
+		fmt.Printf("Error: %v\n", e)
 	default:
 		fmt.Printf("Unknown error: %#v\n", e)
 	}
@@ -21,25 +21,38 @@ func DeferFn_(r any) {
 func Launch(fn func(), deferFn func(any)) {
 	go func() {
 		defer func() {
-			deferFn(recover())
+			r := recover()
+			if deferFn != nil {
+				deferFn(r)
+			}
 		}()
 		fn()
 	}()
 }
 
-// LaunchSturdy runs fn in a goroutine and restarts after each return or panic, using a
-// one-second default delay.
+const _LaunchSturdyMinDelay = 100 * time.Millisecond
+
+// LaunchSturdy runs fn in a goroutine and restarts after each return or panic.
+// It uses a one-second default delay and enforces a 100ms minimum delay.
+// Callers coordinate any cancellation inside fn.
 func LaunchSturdy(fn func(), deferFn func(any), delay ...time.Duration) {
+	restartDelay := time.Second
+	if len(delay) > 0 {
+		restartDelay = max(delay[0], _LaunchSturdyMinDelay)
+	}
 	go func() {
-		defer func() {
-			deferFn(recover())
-			restartDelay := time.Second
-			if len(delay) > 0 {
-				restartDelay = delay[0]
-			}
+		run := func() {
+			defer func() {
+				r := recover()
+				if deferFn != nil {
+					deferFn(r)
+				}
+			}()
+			fn()
+		}
+		for {
+			run()
 			time.Sleep(restartDelay)
-			LaunchSturdy(fn, deferFn, restartDelay)
-		}()
-		fn()
+		}
 	}()
 }

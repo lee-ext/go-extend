@@ -1,6 +1,9 @@
 package ext
 
-import "encoding/binary"
+import (
+	"encoding/binary"
+	"math"
+)
 
 var (
 	_BE = binary.BigEndian
@@ -38,13 +41,14 @@ func (b Bytes) ForEach(fn func(byte)) {
 	}
 }
 
-// ForEachWhile calls fn until it returns false or traversal ends.
-func (b Bytes) ForEachWhile(fn func(byte) bool) {
+// ForEachWhile calls fn until it returns false or traversal ends, reporting whether traversal completed.
+func (b Bytes) ForEachWhile(fn func(byte) bool) bool {
 	for _, e := range b {
 		if !fn(e) {
-			return
+			return false
 		}
 	}
+	return true
 }
 
 // ReadBytes returns a mutable view of b with capacity limited to length.
@@ -77,22 +81,22 @@ func (b Bytes) WriteString(offset int, str string) {
 
 // ReadInt8 reads a single-byte value at offset.
 func (b Bytes) ReadInt8(offset int) int8 {
-	return UnsafeCast[int8](b[offset])
+	return int8(b[offset])
 }
 
 // ReadInt16 reads a big-endian value at offset.
 func (b Bytes) ReadInt16(offset int) int16 {
-	return UnsafeCast[int16](_BE.Uint16(b[offset:]))
+	return int16(_BE.Uint16(b[offset:]))
 }
 
 // ReadInt32 reads a big-endian value at offset.
 func (b Bytes) ReadInt32(offset int) int32 {
-	return UnsafeCast[int32](_BE.Uint32(b[offset:]))
+	return int32(_BE.Uint32(b[offset:]))
 }
 
 // ReadInt64 reads a big-endian value at offset.
 func (b Bytes) ReadInt64(offset int) int64 {
-	return UnsafeCast[int64](_BE.Uint64(b[offset:]))
+	return int64(_BE.Uint64(b[offset:]))
 }
 
 // ReadUInt8 reads a single-byte value at offset.
@@ -117,32 +121,32 @@ func (b Bytes) ReadUInt64(offset int) uint64 {
 
 // ReadFloat32 reads a big-endian value at offset.
 func (b Bytes) ReadFloat32(offset int) float32 {
-	return UnsafeCast[float32](_BE.Uint32(b[offset:]))
+	return math.Float32frombits(_BE.Uint32(b[offset:]))
 }
 
 // ReadFloat64 reads a big-endian value at offset.
 func (b Bytes) ReadFloat64(offset int) float64 {
-	return UnsafeCast[float64](_BE.Uint64(b[offset:]))
+	return math.Float64frombits(_BE.Uint64(b[offset:]))
 }
 
 // WriteInt8 writes a single-byte value at offset.
 func (b Bytes) WriteInt8(offset int, value int8) {
-	b[offset] = UnsafeCast[uint8](value)
+	b[offset] = uint8(value)
 }
 
 // WriteInt16 writes a big-endian value at offset.
 func (b Bytes) WriteInt16(offset int, value int16) {
-	_BE.PutUint16(b[offset:], UnsafeCast[uint16](value))
+	_BE.PutUint16(b[offset:], uint16(value))
 }
 
 // WriteInt32 writes a big-endian value at offset.
 func (b Bytes) WriteInt32(offset int, value int32) {
-	_BE.PutUint32(b[offset:], UnsafeCast[uint32](value))
+	_BE.PutUint32(b[offset:], uint32(value))
 }
 
 // WriteInt64 writes a big-endian value at offset.
 func (b Bytes) WriteInt64(offset int, value int64) {
-	_BE.PutUint64(b[offset:], UnsafeCast[uint64](value))
+	_BE.PutUint64(b[offset:], uint64(value))
 }
 
 // WriteUInt8 writes a single-byte value at offset.
@@ -167,27 +171,27 @@ func (b Bytes) WriteUInt64(offset int, value uint64) {
 
 // WriteFloat32 writes a big-endian value at offset.
 func (b Bytes) WriteFloat32(offset int, value float32) {
-	_BE.PutUint32(b[offset:], UnsafeCast[uint32](value))
+	_BE.PutUint32(b[offset:], math.Float32bits(value))
 }
 
 // WriteFloat64 writes a big-endian value at offset.
 func (b Bytes) WriteFloat64(offset int, value float64) {
-	_BE.PutUint64(b[offset:], UnsafeCast[uint64](value))
+	_BE.PutUint64(b[offset:], math.Float64bits(value))
 }
 
 // ReadInt16Le reads a little-endian value at offset.
 func (b Bytes) ReadInt16Le(offset int) int16 {
-	return UnsafeCast[int16](_LE.Uint16(b[offset:]))
+	return int16(_LE.Uint16(b[offset:]))
 }
 
 // ReadInt32Le reads a little-endian value at offset.
 func (b Bytes) ReadInt32Le(offset int) int32 {
-	return UnsafeCast[int32](_LE.Uint32(b[offset:]))
+	return int32(_LE.Uint32(b[offset:]))
 }
 
 // ReadInt64Le reads a little-endian value at offset.
 func (b Bytes) ReadInt64Le(offset int) int64 {
-	return UnsafeCast[int64](_LE.Uint64(b[offset:]))
+	return int64(_LE.Uint64(b[offset:]))
 }
 
 // ReadUInt16Le reads a little-endian value at offset.
@@ -207,27 +211,27 @@ func (b Bytes) ReadUInt64Le(offset int) uint64 {
 
 // ReadFloat32Le reads a little-endian value at offset.
 func (b Bytes) ReadFloat32Le(offset int) float32 {
-	return UnsafeCast[float32](_LE.Uint32(b[offset:]))
+	return math.Float32frombits(_LE.Uint32(b[offset:]))
 }
 
 // ReadFloat64Le reads a little-endian value at offset.
 func (b Bytes) ReadFloat64Le(offset int) float64 {
-	return UnsafeCast[float64](_LE.Uint64(b[offset:]))
+	return math.Float64frombits(_LE.Uint64(b[offset:]))
 }
 
 // WriteInt16Le writes a little-endian value at offset.
 func (b Bytes) WriteInt16Le(offset int, value int16) {
-	_LE.PutUint16(b[offset:], UnsafeCast[uint16](value))
+	_LE.PutUint16(b[offset:], uint16(value))
 }
 
 // WriteInt32Le writes a little-endian value at offset.
 func (b Bytes) WriteInt32Le(offset int, value int32) {
-	_LE.PutUint32(b[offset:], UnsafeCast[uint32](value))
+	_LE.PutUint32(b[offset:], uint32(value))
 }
 
 // WriteInt64Le writes a little-endian value at offset.
 func (b Bytes) WriteInt64Le(offset int, value int64) {
-	_LE.PutUint64(b[offset:], UnsafeCast[uint64](value))
+	_LE.PutUint64(b[offset:], uint64(value))
 }
 
 // WriteUInt16Le writes a little-endian value at offset.
@@ -247,10 +251,10 @@ func (b Bytes) WriteUInt64Le(offset int, value uint64) {
 
 // WriteFloat32Le writes a little-endian value at offset.
 func (b Bytes) WriteFloat32Le(offset int, value float32) {
-	_LE.PutUint32(b[offset:], UnsafeCast[uint32](value))
+	_LE.PutUint32(b[offset:], math.Float32bits(value))
 }
 
 // WriteFloat64Le writes a little-endian value at offset.
 func (b Bytes) WriteFloat64Le(offset int, value float64) {
-	_LE.PutUint64(b[offset:], UnsafeCast[uint64](value))
+	_LE.PutUint64(b[offset:], math.Float64bits(value))
 }

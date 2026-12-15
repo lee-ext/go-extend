@@ -1,0 +1,132 @@
+package test
+
+import (
+	"encoding/json/v2"
+	"slices"
+	"testing"
+
+	. "github.com/lee-ext/go-extend/ext"
+)
+
+func TestOptVecBasics(t *testing.T) {
+	v := OptVec_[int](10)
+	if !v.Empty() || v.Len() != 0 || v.Cap() != 10 || v.Count() != 0 {
+		t.Fatalf("new OptVec len=%d cap=%d count=%d", v.Len(), v.Cap(), v.Count())
+	}
+	if v.First().IsSome() || v.Last().IsSome() || v.Pop().IsSome() {
+		t.Error("empty OptVec endpoints/Pop must be None")
+	}
+
+	v.Append(Some(10))
+	v.Append(None[int]())
+	v.Appends(Some(30), None[int](), Some(50))
+	if v.Len() != 5 || v.Count() != 3 || v.Empty() {
+		t.Fatalf("after appends len=%d count=%d", v.Len(), v.Count())
+	}
+	if !v.IsSome(0) || v.IsSome(1) || !v.IsSome(4) || v.IsSome(-1) || v.IsSome(5) {
+		t.Error("IsSome mismatch")
+	}
+	if v.Get(0).Get() != 10 || v.Get(1).IsSome() || v.Get(2).Get() != 30 || v.Get(-1).IsSome() || v.Get(5).IsSome() {
+		t.Error("Get mismatch")
+	}
+	if v.First().Get() != 10 || v.Last().Get() != 50 {
+		t.Errorf("First/Last = %v/%v", v.First(), v.Last())
+	}
+
+	v.SetSome(1, 20)
+	v.SetNone(2)
+	v.Set(3, Some(40))
+	v.Set(0, None[int]())
+	if v.Count() != 3 || v.Get(0).IsSome() || v.Get(1).Get() != 20 || v.Get(2).IsSome() || v.Get(3).Get() != 40 {
+		t.Fatalf("after Set = %v count=%d", v.ToVec(), v.Count())
+	}
+	for _, bad := range []int{-1, 5} {
+		if !panics(func() { v.Set(bad, Some(1)) }) ||
+			!panics(func() { v.SetSome(bad, 1) }) ||
+			!panics(func() { v.SetNone(bad) }) {
+			t.Errorf("Set*(%d) should panic", bad)
+		}
+	}
+
+	if got := v.Pop(); !got.IsSome() || got.Get() != 50 || v.Len() != 4 || v.Count() != 2 {
+		t.Fatalf("Pop = %v len=%d count=%d", got, v.Len(), v.Count())
+	}
+	// Appending None after Pop must not resurrect the popped bit.
+	v.Append(None[int]())
+	if v.IsSome(4) || v.Get(4).IsSome() || v.Count() != 2 {
+		t.Fatalf("Append(None) after Pop saw stale bit: %v", v.ToVec())
+	}
+	if got := v.Pop(); got.IsSome() || v.Len() != 4 {
+		t.Fatalf("Pop(None) = %v len=%d", got, v.Len())
+	}
+
+	clone := v.Clone()
+	clone.SetSome(0, 99)
+	if v.IsSome(0) || clone.Get(0).Get() != 99 {
+		t.Error("Clone must be independent")
+	}
+
+	v.Clear()
+	if !v.Empty() || v.Len() != 0 || v.Count() != 0 || v.Cap() == 0 {
+		t.Fatalf("Clear len=%d count=%d cap=%d", v.Len(), v.Count(), v.Cap())
+	}
+	v.Append(None[int]())
+	if v.IsSome(0) || v.Count() != 0 {
+		t.Error("Append(None) after Clear must stay absent")
+	}
+}
+
+func TestOptVecInitIterAndJSON(t *testing.T) {
+	v := OptVecInit(4, func(i int) Opt[int] {
+		return Opt_(i*10, i%2 == 0)
+	})
+	want := VecOf(Some(0), None[int](), Some(20), None[int]())
+	if !slices.Equal(v.ToVec(), want) || v.Count() != 2 {
+		t.Fatalf("OptVecInit = %v count=%d", v.ToVec(), v.Count())
+	}
+	zeroInit := OptVecInit[int](3, nil)
+	if zeroInit.Len() != 3 || zeroInit.Count() != 0 {
+		t.Fatalf("OptVecInit(nil) len=%d count=%d", zeroInit.Len(), zeroInit.Count())
+	}
+
+	var seen []Opt[int]
+	v.ForEach(func(o Opt[int]) { seen = append(seen, o) })
+	if !slices.Equal(seen, want) {
+		t.Errorf("ForEach = %v", seen)
+	}
+	stopped := 0
+	if v.ForEachWhile(func(Opt[int]) bool { stopped++; return stopped < 2 }) {
+		t.Error("ForEachWhile early stop returned true")
+	}
+	if stopped != 2 {
+		t.Errorf("ForEachWhile stopped = %d", stopped)
+	}
+	if !v.ForEachWhile(func(Opt[int]) bool { return true }) {
+		t.Error("ForEachWhile full returned false")
+	}
+
+	collected := v.Iter().Collect(OptVec_[int])
+	if !slices.Equal(collected.ToVec(), want) {
+		t.Errorf("Iter.Collect = %v", collected.ToVec())
+	}
+
+	of := OptVecOf(Some(1), None[int](), Some(3))
+	data, err := json.Marshal(of)
+	if err != nil || string(data) != "[1,null,3]" {
+		t.Fatalf("Marshal(OptVec) = %s, %v", data, err)
+	}
+	dataStr, err := json.Marshal(of, json.StringifyNumbers(true))
+	if err != nil || string(dataStr) != `["1",null,"3"]` {
+		t.Fatalf("Marshal(OptVec, StringifyNumbers) = %s, %v", dataStr, err)
+	}
+	var decoded OptVec[int]
+	if err := json.Unmarshal(dataStr, &decoded, json.StringifyNumbers(true)); err != nil || !slices.Equal(decoded.ToVec(), of.ToVec()) {
+		t.Fatalf("Unmarshal(OptVec, StringifyNumbers) = %v, %v", decoded.ToVec(), err)
+	}
+	if err := json.Unmarshal([]byte("null"), &decoded); err != nil || !decoded.Empty() {
+		t.Fatalf("Unmarshal(OptVec, null) = %v, %v", decoded.ToVec(), err)
+	}
+	if err := json.Unmarshal([]byte(`{"a":1}`), &decoded); err == nil {
+		t.Error("Unmarshal(OptVec, object) should fail")
+	}
+}

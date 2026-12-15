@@ -37,6 +37,11 @@ func TestSetBasicOps(t *testing.T) {
 	if got := s.AppendSelf(7); !got.Contains(7) || got.Len() != 2 {
 		t.Errorf("AppendSelf = %v", got)
 	}
+	var nilSet Set[int]
+	nilSet = nilSet.AppendSelf(42)
+	if !nilSet.Contains(42) || nilSet.Len() != 1 {
+		t.Errorf("nil Set.AppendSelf = %v", nilSet)
+	}
 	var seen []int
 	s.ForEach(func(e int) { seen = append(seen, e) })
 	slices.Sort(seen)
@@ -158,5 +163,32 @@ func TestSetJSON(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(`bad`), &s); err == nil {
 		t.Error("Unmarshal should fail on bad input")
+	}
+	if err := json.Unmarshal([]byte(`{"a":1}`), &s); err == nil || s.Len() != 3 {
+		t.Errorf("Unmarshal object should fail and preserve set, got %v, %v", s, err)
+	}
+
+	// JSON v2 options propagation
+	b, err = json.Marshal(SetOf(5), json.StringifyNumbers(true))
+	if err != nil || string(b) != `["5"]` {
+		t.Errorf("Marshal(Set, StringifyNumbers) = %s, %v", b, err)
+	}
+	var sStr Set[int]
+	if err := json.Unmarshal([]byte(`["1","2","2"]`), &sStr, json.StringifyNumbers(true)); err != nil || sStr.Len() != 2 || !sStr.Contains(1) || !sStr.Contains(2) {
+		t.Errorf("Unmarshal(Set, StringifyNumbers) = %v, %v", sStr, err)
+	}
+
+	// Set[byte] encodes/decodes as JSON array, not base64
+	sb := SetOf[byte](7)
+	bb, err := json.Marshal(sb)
+	if err != nil || string(bb) != "[7]" {
+		t.Errorf("Marshal(Set[byte]) = %s, %v", bb, err)
+	}
+	var sb2 Set[byte]
+	if err := json.Unmarshal([]byte(`[1,2,3,2]`), &sb2); err != nil || sb2.Len() != 3 || !sb2.Contains(1) || !sb2.Contains(3) {
+		t.Errorf("Unmarshal(Set[byte]) = %v, %v", sb2, err)
+	}
+	if err := json.Unmarshal([]byte(`null`), &sb2); err != nil || !sb2.Empty() {
+		t.Errorf("Unmarshal(Set, null) = %v, %v", sb2, err)
 	}
 }

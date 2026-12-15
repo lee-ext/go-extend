@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 	"unsafe"
 
@@ -56,7 +57,9 @@ func TestIterShortCircuit(t *testing.T) {
 					it = VecOf(0, 4, 8).Iter().FlatMapEager(func(v int) Vec[int] { calls++; return VecOf(v, v+2) })
 				}
 				var got []int
-				it.ForEachWhile(func(v int) bool { got = append(got, v); return len(got) < stop })
+				if it.ForEachWhile(func(v int) bool { got = append(got, v); return len(got) < stop }) {
+					t.Fatal("ForEachWhile returned true after early stop")
+				}
 				want := []int{0, 2, 4, 6}[:stop]
 				if !slices.Equal(got, want) {
 					t.Fatalf("yielded %v, want %v", got, want)
@@ -64,6 +67,9 @@ func TestIterShortCircuit(t *testing.T) {
 				wantCalls := map[string]int{"map": stop, "filter": 2*stop - 1, "filterMap": 2*stop - 1, "flatMap": (stop + 1) / 2, "flatten": 0, "eager": 3}[kind]
 				if calls != wantCalls {
 					t.Fatalf("callback calls = %d, want %d", calls, wantCalls)
+				}
+				if !it.ForEachWhile(func(int) bool { return true }) {
+					t.Fatal("ForEachWhile returned false after full traversal")
 				}
 			})
 		}
@@ -109,7 +115,9 @@ func TestIterEmptyPipelines(t *testing.T) {
 				t.Fatalf("Collect = %v", got)
 			}
 			it.ForEach(func(v int) { unexpected(v) })
-			it.ForEachWhile(func(v int) bool { unexpected(v); return false })
+			if !it.ForEachWhile(func(v int) bool { unexpected(v); return false }) {
+				t.Fatal("empty ForEachWhile returned false")
+			}
 			if got := it.Reduce(42, func(acc, v int) int { return unexpected(v) }); got != 42 {
 				t.Fatalf("empty Reduce = %d, want seed 42", got)
 			}
@@ -226,4 +234,133 @@ func FuzzIterPipeline(f *testing.F) {
 		}
 		checkIterAgainstLoop(t, data)
 	})
+}
+
+func TestForEachWhileReturnValues(t *testing.T) {
+	check := func(name string, full, early bool) {
+		t.Helper()
+		if !full {
+			t.Errorf("%s: full ForEachWhile returned false", name)
+		}
+		if early {
+			t.Errorf("%s: early-stop ForEachWhile returned true", name)
+		}
+	}
+
+	v := VecOf(1, 2, 3)
+	check("Vec", v.ForEachWhile(func(int) bool { return true }), v.ForEachWhile(func(int) bool { return false }))
+	rv := v.ToReverse()
+	check("RevVec", rv.ForEachWhile(func(int) bool { return true }), rv.ForEachWhile(func(int) bool { return false }))
+	iv := v.ToIndexed()
+	check("IdxVec", iv.ForEachWhile(func(KV[int, int]) bool { return true }), iv.ForEachWhile(func(KV[int, int]) bool { return false }))
+
+	cv := CmpVecOf(1, 2, 3)
+	check("CmpVec", cv.ForEachWhile(func(int) bool { return true }), cv.ForEachWhile(func(int) bool { return false }))
+
+	dqEmpty := Deque_[int](4)
+	if !dqEmpty.ForEachWhile(func(int) bool { return false }) {
+		t.Error("empty Deque.ForEachWhile returned false")
+	}
+	dq := DequeOf(1, 2, 3)
+	check("Deque", dq.ForEachWhile(func(int) bool { return true }), dq.ForEachWhile(func(int) bool { return false }))
+	dqWrap := Deque_[int](4)
+	dqWrap.PushBack(1)
+	dqWrap.PushBack(2)
+	dqWrap.PushFront(0)
+	check("DequeWrap", dqWrap.ForEachWhile(func(int) bool { return true }), dqWrap.ForEachWhile(func(int) bool { return false }))
+
+	d := DictOf(KV_("a", 1), KV_("b", 2))
+	check("Dict", d.ForEachWhile(func(KV[string, int]) bool { return true }), d.ForEachWhile(func(KV[string, int]) bool { return false }))
+
+	md := MDictOf(KV_("a", VecOf(1)), KV_("b", VecOf(2)))
+	check("MDict", md.ForEachWhile(func(KV[string, Vec[int]]) bool { return true }), md.ForEachWhile(func(KV[string, Vec[int]]) bool { return false }))
+
+	s := SetOf(1, 2, 3)
+	check("Set", s.ForEachWhile(func(int) bool { return true }), s.ForEachWhile(func(int) bool { return false }))
+
+	m2 := VecM2_(VecOf(1, 2), VecOf("a", "b"))
+	check("VecM2", m2.ForEachWhile(func(T2[int, string]) bool { return true }), m2.ForEachWhile(func(T2[int, string]) bool { return false }))
+
+	m3 := VecM3_(VecOf(1, 2), VecOf("a", "b"), VecOf(true, false))
+	check("VecM3", m3.ForEachWhile(func(T3[int, string, bool]) bool { return true }), m3.ForEachWhile(func(T3[int, string, bool]) bool { return false }))
+
+	b := Bytes{1, 2, 3}
+	check("Bytes", b.ForEachWhile(func(byte) bool { return true }), b.ForEachWhile(func(byte) bool { return false }))
+}
+
+func TestIterFlattenForEachWhileAllocs(t *testing.T) {
+	makeGroups := func(n int) Vec[Vec[int]] {
+		return VecInit(n, func(i int) Vec[int] { return VecOf(i, i+1) })
+	}
+	smallGroups := makeGroups(8)
+	largeGroups := makeGroups(256)
+
+	smallFlatten := smallGroups.Iter().Flatten[Vec[int]]()
+	largeFlatten := largeGroups.Iter().Flatten[Vec[int]]()
+
+	smallFlatMap := smallGroups.Iter().FlatMap(func(v Vec[int]) Vec[int] { return v })
+	largeFlatMap := largeGroups.Iter().FlatMap(func(v Vec[int]) Vec[int] { return v })
+
+	sum := 0
+	fn := func(v int) bool {
+		sum += v
+		return true
+	}
+
+	smallFlattenAllocs := testing.AllocsPerRun(50, func() { smallFlatten.ForEachWhile(fn) })
+	largeFlattenAllocs := testing.AllocsPerRun(50, func() { largeFlatten.ForEachWhile(fn) })
+	if smallFlattenAllocs != largeFlattenAllocs || largeFlattenAllocs > 2 {
+		t.Fatalf("Flatten.ForEachWhile allocs: small=%.0f large=%.0f, want O(1) <= 2", smallFlattenAllocs, largeFlattenAllocs)
+	}
+
+	smallFlatMapAllocs := testing.AllocsPerRun(50, func() { smallFlatMap.ForEachWhile(fn) })
+	largeFlatMapAllocs := testing.AllocsPerRun(50, func() { largeFlatMap.ForEachWhile(fn) })
+	if smallFlatMapAllocs != largeFlatMapAllocs || largeFlatMapAllocs > 2 {
+		t.Fatalf("FlatMap.ForEachWhile allocs: small=%.0f large=%.0f, want O(1) <= 2", smallFlatMapAllocs, largeFlatMapAllocs)
+	}
+	if sum == 0 {
+		t.Fatal("unexpected zero sum")
+	}
+}
+
+func TestZeroValueIterAndFlattenErrorMessage(t *testing.T) {
+	var zero Iter[int]
+	if !zero.Empty() || zero.Len() != 0 {
+		t.Fatalf("zero Iter meta empty=%v len=%d", zero.Empty(), zero.Len())
+	}
+	zero.ForEach(func(int) { t.Fatal("unexpected callback on zero Iter") })
+	if !zero.ForEachWhile(func(int) bool { t.Fatal("unexpected callback on zero Iter"); return false }) {
+		t.Fatal("zero Iter.ForEachWhile returned false")
+	}
+	if got := zero.Map(func(x int) int { return x * 2 }).
+		Filter(func(int) bool { return true }).
+		FilterMap(func(x int) Opt[int] { return Some(x) }).
+		FlatMap(func(x int) Vec[int] { return VecOf(x) }).
+		FlatMapEager(func(x int) Vec[int] { return VecOf(x) }).
+		Collect(Vec_[int]); len(got) != 0 {
+		t.Fatalf("zero Iter chain Collect = %v", got)
+	}
+	if got := zero.Reduce(7, func(acc, v int) int { return acc + v }); got != 7 {
+		t.Fatalf("zero Iter.Reduce = %d, want 7", got)
+	}
+
+	var zeroGroups Iter[Vec[int]]
+	if got := zeroGroups.Flatten[Vec[int]]().Collect(Vec_[int]); len(got) != 0 {
+		t.Fatalf("zero Iter[Vec[int]].Flatten = %v", got)
+	}
+
+	// Flatten panic message must report real type names, even for interface targets.
+	func() {
+		defer func() {
+			r := recover()
+			if r == nil {
+				t.Fatal("expected panic from mismatched Flatten")
+			}
+			msg := fmt.Sprint(r)
+			if strings.Contains(msg, "<nil>") {
+				t.Fatalf("Flatten panic message formatted interface as <nil>: %s", msg)
+			}
+		}()
+		VecOf(1, 2).Iter().Flatten[Iterator[int]]()
+	}()
 }

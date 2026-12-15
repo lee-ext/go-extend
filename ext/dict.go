@@ -32,7 +32,7 @@ func Dict_[K comparable, V any](capacity int) Dict[K, V] {
 	return make(Dict[K, V], capacity)
 }
 
-// DictOf constructs a container from the supplied elements.
+// DictOf constructs a Dict from the supplied key-value pairs.
 func DictOf[K comparable, V any](kvs ...KV[K, V]) Dict[K, V] {
 	m := make(map[K]V, len(kvs))
 	for _, kv := range kvs {
@@ -53,13 +53,14 @@ func (d Dict[K, V]) ForEach(fn func(KV[K, V])) {
 	}
 }
 
-// ForEachWhile calls fn until it returns false or traversal ends.
-func (d Dict[K, V]) ForEachWhile(fn func(KV[K, V]) bool) {
+// ForEachWhile calls fn until it returns false or traversal ends, reporting whether traversal completed.
+func (d Dict[K, V]) ForEachWhile(fn func(KV[K, V]) bool) bool {
 	for k, v := range d {
 		if !fn(KV_(k, v)) {
-			return
+			return false
 		}
 	}
+	return true
 }
 
 // Len returns the number of elements.
@@ -106,7 +107,7 @@ func (d Dict[K, V]) LoadAndDelete(key K) Opt[V] {
 	return Opt_(v, b)
 }
 
-// ToVec returns a new vector containing the elements; element copies are shallow.
+// ToVec returns entries in a new vector with unspecified order; element copies are shallow.
 func (d Dict[K, V]) ToVec() Vec[KV[K, V]] {
 	vec := Vec_[KV[K, V]](d.Len())
 	for k, v := range d {
@@ -140,6 +141,9 @@ func (d Dict[K, V]) Clear() {
 
 // AppendSelf adds an element and returns the updated container.
 func (d Dict[K, V]) AppendSelf(kv KV[K, V]) Dict[K, V] {
+	if d == nil {
+		d = Dict_[K, V](1)
+	}
 	d[kv.K] = kv.V
 	return d
 }

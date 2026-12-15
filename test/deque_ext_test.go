@@ -100,13 +100,13 @@ func TestDequeWrapAround(t *testing.T) {
 		t.Fatalf("wrap len = %d", d.Len())
 	}
 	for i, want := range []int{0, 1, 2, 3} {
-		if got := d.Get(i); got != want {
-			t.Errorf("Get(%d) = %d", i, got)
+		if got := d.Get(i); !got.IsSome() || got.Get() != want {
+			t.Errorf("Get(%d) = %v", i, got)
 		}
 	}
 	d.Set(0, 9)
-	if d.Get(0) != 9 || d.Front().Get() != 9 {
-		t.Errorf("Set(0) = %d", d.Get(0))
+	if d.Get(0).Get() != 9 || d.Front().Get() != 9 {
+		t.Errorf("Set(0) = %v", d.Get(0))
 	}
 	var seq []int
 	for i, e := range d.ToSeq2() {
@@ -130,21 +130,50 @@ func TestDequeWrapAround(t *testing.T) {
 	}
 }
 
-func TestDequeIndexPanic(t *testing.T) {
+func TestDequeIndexBoundsAndClear(t *testing.T) {
 	d := DequeOf(1, 2, 3)
 	for _, bad := range []int{-1, 3, 99} {
-		if !panics(func() { d.Get(bad) }) {
-			t.Errorf("Get(%d) should panic", bad)
+		if got := d.Get(bad); got.IsSome() {
+			t.Errorf("Get(%d) = %v, want None", bad, got)
 		}
 	}
 	if !panics(func() { d.Set(3, 0) }) {
 		t.Error("Set(3) should panic")
 	}
+
+	// Zero-value Deque safety for reads, Clear, and AppendSelf.
+	var zero Deque[int]
+	if !zero.Empty() || zero.Len() != 0 || zero.Cap() != 0 || zero.Get(0).IsSome() ||
+		zero.Front().IsSome() || zero.Back().IsSome() || zero.PopFront().IsSome() || zero.PopBack().IsSome() ||
+		zero.ToVec().Len() != 0 || zero.String() != "deque[]" {
+		t.Fatal("zero-value Deque read methods failed")
+	}
+	zero.Clear()
+	zero.ForEach(func(int) { t.Fatal("unexpected callback on zero Deque") })
+	if !zero.ForEachWhile(func(int) bool { t.Fatal("unexpected callback on zero Deque"); return false }) {
+		t.Fatal("zero Deque ForEachWhile returned false")
+	}
+	if !panics(func() { zero.Set(0, 1) }) {
+		t.Error("zero Deque.Set should panic")
+	}
+	zero = zero.AppendSelf(5)
+	if zero.Len() != 1 || zero.Get(0).Get() != 5 {
+		t.Fatalf("zero Deque.AppendSelf = %v", zero.ToVec())
+	}
+	prevCap := d.Cap()
+	d.Clear()
+	if !d.Empty() || d.Len() != 0 || d.Cap() != prevCap || d.Front().IsSome() {
+		t.Fatalf("Clear len=%d cap=%d", d.Len(), d.Cap())
+	}
+	d.PushFront(42)
+	if d.Len() != 1 || d.Get(0).Get() != 42 {
+		t.Fatalf("reuse after Clear = %v", d.ToVec())
+	}
 }
 
 func TestDequeMisc(t *testing.T) {
 	d := Deque_[int](0)
-	if got := d.AppendSelf(1).AppendSelf(2); got.Len() != 2 || got.Get(1) != 2 {
+	if got := d.AppendSelf(1).AppendSelf(2); got.Len() != 2 || got.Get(1).Get() != 2 {
 		t.Errorf("AppendSelf = %v", got)
 	}
 	if s := DequeOf(1, 2).String(); s != "deque[1 2]" {
@@ -163,15 +192,60 @@ func TestDequeMisc(t *testing.T) {
 	}
 }
 
+func TestDequeJSONOptionsAndBytes(t *testing.T) {
+	// Zero-value and wrapped deque marshaling
+	var zero Deque[int]
+	if b, err := json.Marshal(zero); err != nil || string(b) != "[]" {
+		t.Errorf("Marshal(zero Deque) = %s, %v", b, err)
+	}
+	wrapped := DequeOf(1, 2, 3)
+	wrapped.PushFront(0)
+	b, err := json.Marshal(wrapped, json.StringifyNumbers(true))
+	if err != nil || string(b) != `["0","1","2","3"]` {
+		t.Errorf("Marshal(wrapped, StringifyNumbers) = %s, %v", b, err)
+	}
+	var decoded Deque[int]
+	if err := json.Unmarshal(b, &decoded, json.StringifyNumbers(true)); err != nil || !slices.Equal(decoded.ToVec(), VecOf(0, 1, 2, 3)) {
+		t.Errorf("Unmarshal(StringifyNumbers) = %v, %v", decoded.ToVec(), err)
+	}
+
+	// Deque[byte] encodes/decodes as JSON array, not base64
+	db := DequeOf[byte](1, 2, 3)
+	bb, err := json.Marshal(db)
+	if err != nil || string(bb) != "[1,2,3]" {
+		t.Errorf("Marshal(Deque[byte]) = %s, %v", bb, err)
+	}
+	var db2 Deque[byte]
+	if err := json.Unmarshal([]byte("[1,2,3]"), &db2); err != nil || !slices.Equal(db2.ToVec(), VecOf[byte](1, 2, 3)) {
+		t.Errorf("Unmarshal(Deque[byte]) = %v, %v", db2.ToVec(), err)
+	}
+
+	// null and invalid inputs
+	if err := json.Unmarshal([]byte("null"), &db2); err != nil || !db2.Empty() {
+		t.Errorf("Unmarshal(null) = %v, %v", db2, err)
+	}
+	prev := DequeOf(9)
+	if err := json.Unmarshal([]byte(`{"a":1}`), &prev); err == nil || !slices.Equal(prev.ToVec(), VecOf(9)) {
+		t.Errorf("Unmarshal(object) should fail and keep prev, got %v, %v", prev.ToVec(), err)
+	}
+}
+
 func TestDequeOfOrder(t *testing.T) {
-	d := DequeOf("a", "b", "c")
-	if d.Len() != 3 || d.Get(0) != "a" || d.Get(2) != "c" {
+	src := []string{"a", "b", "c"}
+	d := DequeOf(src...)
+	src[0] = "mutated"
+	if d.Len() != 3 || d.Get(0).Get() != "a" || d.Get(2).Get() != "c" {
 		t.Fatalf("DequeOf = %v", d.ToVec())
 	}
-	if d.PopBack().Get() != "c" || d.PopFront().Get() != "a" {
+	d.PushBack("d")
+	d.PushFront("z")
+	if want := VecOf("z", "a", "b", "c", "d"); !slices.Equal(d.ToVec(), want) {
+		t.Fatalf("after pushes = %v, want %v", d.ToVec(), want)
+	}
+	if d.PopBack().Get() != "d" || d.PopFront().Get() != "z" {
 		t.Errorf("pops = %v", d.ToVec())
 	}
-	if d.Len() != 1 || d.Get(0) != "b" {
+	if d.Len() != 3 || d.Get(0).Get() != "a" || d.Get(2).Get() != "c" {
 		t.Errorf("rest = %v", d.ToVec())
 	}
 }

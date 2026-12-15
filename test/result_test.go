@@ -316,3 +316,15 @@ func TestResErrorInterface(t *testing.T) {
 		t.Fatal("typed nil error must remain failure")
 	}
 }
+
+func TestResString(t *testing.T) {
+	if got := ResOk(42).String(); got != "ok(42)" {
+		t.Errorf("ResOk.String() = %q", got)
+	}
+	if got := ResErr[int](_ResErr).String(); got != "err(boom)" {
+		t.Errorf("ResErr.String() = %q", got)
+	}
+	if got := ResNone[int]().String(); got != "none" {
+		t.Errorf("ResNone.String() = %q", got)
+	}
+}

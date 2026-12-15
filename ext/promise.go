@@ -49,7 +49,7 @@ func (p Promise[T]) Complete(v T) bool {
 
 // CompleteAfter schedules a completion attempt after d; only the winner runs fn.
 // The result is published after fn returns normally. Stopping the timer does not complete the
-// promise.
+// promise. It panics if fn is nil.
 func (p Promise[T]) CompleteAfter(d time.Duration, fn func() T) *time.Timer {
 	if fn == nil {
 		panic("promise: nil completion function")
@@ -81,7 +81,7 @@ func (p Promise[T]) TryGet() Opt[T] {
 	return None[T]()
 }
 
-// Promise_ constructs a Promise value.
+// Promise_ creates a pending Promise.
 func Promise_[T any]() Promise[T] {
 	p := Promise[T]{&_PromisePin[T]{}}
 	p.waiter.Add(1)

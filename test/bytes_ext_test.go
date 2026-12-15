@@ -4,6 +4,7 @@ import (
 	"math"
 	"slices"
 	"testing"
+	"unsafe"
 
 	. "github.com/lee-ext/go-extend/ext"
 )
@@ -137,8 +138,11 @@ func TestBitMap(t *testing.T) {
 	if bm.Value() != 0b1001 || !bm.Get(0) || !bm.Get(3) || bm.Get(1) {
 		t.Fatalf("BitMap = %08b", bm.Value())
 	}
-	if bm.Get(8) || bm.Get(100) {
+	if bm.Get(-1) || bm.Get(8) || bm.Get(100) {
 		t.Error("out of range Get should be false")
+	}
+	if !panics(func() { bm.Set(-1, true) }) {
+		t.Error("BitMap.Set(-1) should panic")
 	}
 	if bm.Count() != 2 {
 		t.Errorf("Count = %d", bm.Count())
@@ -151,6 +155,18 @@ func TestBitMap(t *testing.T) {
 	u64.Set(63, true)
 	if !u64.Get(63) || u64.Count() != 1 {
 		t.Errorf("uint64 bit63 = %d", u64.Count())
+	}
+	if i8 := BitMap_[int8](-1); i8.Count() != 8 {
+		t.Errorf("int8(-1).Count() = %d, want 8", i8.Count())
+	}
+	if i16 := BitMap_[int16](-1); i16.Count() != 16 {
+		t.Errorf("int16(-1).Count() = %d, want 16", i16.Count())
+	}
+	if i32 := BitMap_[int32](-1); i32.Count() != 32 {
+		t.Errorf("int32(-1).Count() = %d, want 32", i32.Count())
+	}
+	if i64 := BitMap_[int64](-1); i64.Count() != 64 {
+		t.Errorf("int64(-1).Count() = %d, want 64", i64.Count())
 	}
 }
 
@@ -269,19 +285,76 @@ func TestNumberBytesCast(t *testing.T) {
 	}
 }
 
-func assertNumberBytes[T Number](t *testing.T, value T, want []byte) {
+func TestNumberBytesBulkSafetyAndEdgeCases(t *testing.T) {
+	// nil and empty preservation
+	if got := NumbersToBytes[uint64](nil); got != nil {
+		t.Errorf("NumbersToBytes(nil) = %v, want nil", got)
+	}
+	if got := NumbersToBytes(Vec[uint64]{}); got == nil || len(got) != 0 {
+		t.Errorf("NumbersToBytes(empty) = %#v, want non-nil empty", got)
+	}
+	if got := BytesToNumbers[uint64](nil); got != nil {
+		t.Errorf("BytesToNumbers(nil) = %v, want nil", got)
+	}
+	if got := BytesToNumbers[uint64]([]byte{}); got == nil || len(got) != 0 {
+		t.Errorf("BytesToNumbers(empty) = %#v, want non-nil empty", got)
+	}
+
+	// unaligned byte subslice -> properly aligned Vec[uint64], independent storage
+	nums := VecOf[uint64](0x0102030405060708, 0x1122334455667788)
+	raw := NumbersToBytes(nums)
+	nums[0] = 0
+	padded := append([]byte{0xff}, raw...)
+	unaligned := padded[1:]
+	back := BytesToNumbers[uint64](unaligned)
+	unaligned[0] ^= 0xff
+	if !slices.Equal(back, VecOf[uint64](0x0102030405060708, 0x1122334455667788)) {
+		t.Fatalf("BytesToNumbers(unaligned) = %x", back)
+	}
+	if addr := uintptr(unsafe.Pointer(&back[0])); addr%unsafe.Alignof(uint64(0)) != 0 {
+		t.Fatalf("BytesToNumbers result address %#x is not aligned to %d", addr, unsafe.Alignof(uint64(0)))
+	}
+
+	// float64 round trip
+	floats := VecOf(-0.0, 1.5, math.Inf(1))
+	gotFloats := BytesToNumbers[float64](NumbersToBytes(floats))
+	if len(gotFloats) != len(floats) ||
+		math.Float64bits(gotFloats[0]) != math.Float64bits(floats[0]) ||
+		gotFloats[1] != floats[1] ||
+		!math.IsInf(gotFloats[2], 1) {
+		t.Fatalf("float64 bulk round trip = %v, want %v", gotFloats, floats)
+	}
+}
+
+func assertNumberBytes[T Number](t *testing.T, value T, leWant []byte) {
 	t.Helper()
-	if got := NumberToBytes(value); !slices.Equal(got, want) {
-		t.Errorf("NumberToBytes(%T(%v)) = %x, want %x", value, value, got, want)
+	beWant := slices.Clone(leWant)
+	slices.Reverse(beWant)
+
+	if got := NumberToBytes(value); !slices.Equal(got, beWant) {
+		t.Errorf("NumberToBytes(%T(%v)) = %x, want %x", value, value, got, beWant)
 	}
-	if got := BytesToNumber[T](want); got != value {
-		t.Errorf("BytesToNumber[%T](%x) = %v, want %v", value, want, got, value)
+	if got := BytesToNumber[T](beWant); got != value {
+		t.Errorf("BytesToNumber[%T](%x) = %v, want %v", value, beWant, got, value)
 	}
-	if got := BytesToNumber[T](want[:len(want)-1]); got != 0 {
+	if got := BytesToNumber[T](beWant[:len(beWant)-1]); got != 0 {
 		t.Errorf("short BytesToNumber[%T] = %v, want 0", value, got)
 	}
-	if got := BytesToNumber[T](append(slices.Clone(want), 0xff)); got != value {
+	if got := BytesToNumber[T](append(slices.Clone(beWant), 0xff)); got != value {
 		t.Errorf("BytesToNumber[%T] with trailing bytes = %v, want %v", value, got, value)
+	}
+
+	if got := NumberToBytesLe(value); !slices.Equal(got, leWant) {
+		t.Errorf("NumberToBytesLe(%T(%v)) = %x, want %x", value, value, got, leWant)
+	}
+	if got := BytesToNumberLe[T](leWant); got != value {
+		t.Errorf("BytesToNumberLe[%T](%x) = %v, want %v", value, leWant, got, value)
+	}
+	if got := BytesToNumberLe[T](leWant[:len(leWant)-1]); got != 0 {
+		t.Errorf("short BytesToNumberLe[%T] = %v, want 0", value, got)
+	}
+	if got := BytesToNumberLe[T](append(slices.Clone(leWant), 0xff)); got != value {
+		t.Errorf("BytesToNumberLe[%T] with trailing bytes = %v, want %v", value, got, value)
 	}
 }
 
@@ -330,6 +403,20 @@ func TestUnsafeCastSizeMismatch(t *testing.T) {
 	}
 	if !panics(func() { UnsafeCast[uint8](uint64(1)) }) {
 		t.Error("UnsafeCast should panic when destination is smaller")
+	}
+	if !panics(func() { UnsafeCast[uint16]([2]byte{1, 2}) }) {
+		t.Error("UnsafeCast should panic when destination alignment exceeds source (uint16)")
+	}
+	if !panics(func() { UnsafeCast[uint32]([4]byte{1, 2, 3, 4}) }) {
+		t.Error("UnsafeCast should panic when destination alignment exceeds source (uint32)")
+	}
+	if !panics(func() { UnsafeCast[uint64]([8]byte{1, 2, 3, 4, 5, 6, 7, 8}) }) {
+		t.Error("UnsafeCast should panic when destination alignment exceeds source (uint64)")
+	}
+	// Stricter source alignment to looser destination alignment of equal size is allowed.
+	arr := UnsafeCast[[8]byte](uint64(0x0102030405060708))
+	if arr == ([8]byte{}) {
+		t.Error("UnsafeCast uint64->[8]byte produced zero array")
 	}
 }
 

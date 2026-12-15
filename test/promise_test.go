@@ -1,6 +1,7 @@
 package test
 
 import (
+	"os"
 	"sync"
 	"testing"
 	"time"
@@ -202,6 +203,22 @@ func TestLaunch(t *testing.T) {
 	if r := recovered.Await(); r == nil {
 		t.Error("Launch deferFn should receive the panic value")
 	}
+	// Nil deferFn and typed-nil error in DeferFn_ must not panic.
+	doneNil := Promise_[Unit]()
+	Launch(func() { doneNil.Complete(Unit{}) }, nil)
+	doneNil.Await()
+	Launch(func() { panic("ignored") }, nil)
+	var typedNilErr *os.PathError
+	if panics(func() { DeferFn_(typedNilErr) }) {
+		t.Error("DeferFn_ panicked on typed-nil error")
+	}
+	// Actor with nil deferFn recovers and restarts.
+	a := Actor_(4, nil)
+	defer a.Close()
+	a.Launch(func() { panic("nil defer actor") })
+	if got := a.Await(func() int { return 7 }).Await(); got != 7 {
+		t.Errorf("Actor(nil deferFn) after panic = %d, want 7", got)
+	}
 }
 
 func TestPool(t *testing.T) {
@@ -237,6 +254,10 @@ func TestPoolGetWithoutValue(t *testing.T) {
 	var zero Pool[int]
 	if value := zero.Get(); value != 0 {
 		t.Fatalf("empty zero-value pool returned %d", value)
+	}
+	nilPool := Pool_[int](nil)
+	if value := nilPool.Get(); value != 0 {
+		t.Fatalf("Pool_(nil).Get() returned %d", value)
 	}
 }
 

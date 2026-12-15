@@ -1,11 +1,15 @@
 package ext
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"iter"
+	"slices"
 )
+
+const _DequeInitCap = 8
 
 // Deque is a ring buffer whose copies share mutable state. Use Deque_ to initialize it.
 // Concurrent use is unsafe.
@@ -24,13 +28,13 @@ func Deque_[E any](capacity int) Deque[E] {
 	return Deque[E]{&_DequePin[E]{make([]E, 0, capacity), 0, 0}}
 }
 
-// DequeOf constructs a container from the supplied elements.
+// DequeOf constructs a Deque from the supplied elements.
 func DequeOf[E any](es ...E) Deque[E] {
-	d := Deque_[E](len(es))
-	for _, e := range es {
-		d.PushBack(e)
+	if len(es) == 0 {
+		return Deque_[E](0)
 	}
-	return d
+	data := slices.Clone(es)
+	return Deque[E]{&_DequePin[E]{data: data[:cap(data)], head: 0, tail: len(es) - 1}}
 }
 
 // Iter returns an iterator over the shared source.
@@ -38,9 +42,18 @@ func (d Deque[E]) Iter() Iter[E] {
 	return Iter[E]{ts: d}
 }
 
-// Get returns the element at index; it panics if out of range.
-func (d Deque[E]) Get(index int) E {
-	return d.data[d.realIndex(index)]
+// Get returns the element at index, or none if out of range.
+func (d Deque[E]) Get(index int) Opt[E] {
+	length := d.Len()
+	if index < 0 || index >= length {
+		return None[E]()
+	}
+	index += d.head
+	capacity := d.Cap()
+	if index >= capacity {
+		index -= capacity
+	}
+	return Some(d.data[index])
 }
 
 // Set replaces the element at index; it panics if out of range.
@@ -135,35 +148,38 @@ func (d Deque[E]) ForEach(fn func(E)) {
 	}
 }
 
-// ForEachWhile calls fn until it returns false or traversal ends.
-func (d Deque[E]) ForEachWhile(fn func(E) bool) {
+// ForEachWhile calls fn until it returns false or traversal ends, reporting whether traversal completed.
+func (d Deque[E]) ForEachWhile(fn func(E) bool) bool {
 	if d.Empty() {
-		return
+		return true
 	}
 	if d.head > d.tail {
 		for _, e := range d.data[d.head:] {
 			if !fn(e) {
-				return
+				return false
 			}
 		}
 		for _, e := range d.data[:d.tail+1] {
 			if !fn(e) {
-				return
+				return false
 			}
 		}
 	} else {
 		for _, e := range d.data[d.head : d.tail+1] {
 			if !fn(e) {
-				return
+				return false
 			}
 		}
 	}
+	return true
 }
 
 // ToSeq returns a sequence that reads the deque at the start of each traversal.
 // Keep the deque unchanged during traversal.
 func (d Deque[E]) ToSeq() iter.Seq[E] {
-	return d.ForEachWhile
+	return func(yield func(E) bool) {
+		d.ForEachWhile(yield)
+	}
 }
 
 // ToSeq2 returns a sequence of zero-based index and value pairs.
@@ -208,6 +224,9 @@ func (d Deque[E]) Len() int {
 
 // Cap returns the storage capacity.
 func (d Deque[E]) Cap() int {
+	if d._DequePin == nil {
+		return 0
+	}
 	return cap(d.data)
 }
 
@@ -218,11 +237,25 @@ func (d Deque[E]) Fill() bool {
 
 // Empty reports whether the container has no elements.
 func (d Deque[E]) Empty() bool {
-	return len(d.data) == 0
+	return d._DequePin == nil || len(d.data) == 0
+}
+
+// Clear removes all elements while retaining capacity.
+func (d Deque[E]) Clear() {
+	if d.Empty() {
+		return
+	}
+	clear(d.data)
+	d.data = d.data[:0]
+	d.head = 0
+	d.tail = 0
 }
 
 // AppendSelf adds an element and returns the updated container.
 func (d Deque[E]) AppendSelf(e E) Deque[E] {
+	if d._DequePin == nil {
+		d = Deque_[E](_DequeInitCap)
+	}
 	d.PushBack(e)
 	return d
 }
@@ -259,17 +292,12 @@ func (d Deque[E]) grow() {
 		d.head = 0
 		d.tail = length - 1
 	} else {
-		d.data = make([]E, 1)
+		d.data = make([]E, 0, _DequeInitCap)
 	}
 }
 
-/*func (d Deque[E]) unsafeEditLen(len int) {
-	(*[3]int)(unsafe.Pointer(&d.data))[1] = len
-}*/
-
 func (d Deque[E]) fillLen() bool {
 	if d.Empty() {
-		//d.unsafeEditLen(d.Cap())
 		d.data = d.data[:d.Cap()]
 		return false
 	}
@@ -278,7 +306,6 @@ func (d Deque[E]) fillLen() bool {
 
 func (d Deque[E]) clearLen() bool {
 	if d.head == d.tail {
-		//d.unsafeEditLen(0)
 		d.data = d.data[:0]
 		return false
 	}
@@ -298,17 +325,70 @@ func (d Deque[E]) realIndex(index int) int {
 	return index
 }
 
-// MarshalJSON encodes the value as JSON.
-func (d Deque[E]) MarshalJSON() ([]byte, error) {
-	return json.Marshal(d.ToVec())
+// MarshalJSONTo encodes the deque elements as a JSON array.
+func (d Deque[E]) MarshalJSONTo(enc *jsontext.Encoder) error {
+	if err := enc.WriteToken(jsontext.BeginArray); err != nil {
+		return err
+	}
+	if d._DequePin != nil && !d.Empty() {
+		if d.head > d.tail {
+			for _, e := range d.data[d.head:] {
+				if err := json.MarshalEncode(enc, e); err != nil {
+					return err
+				}
+			}
+			for _, e := range d.data[:d.tail+1] {
+				if err := json.MarshalEncode(enc, e); err != nil {
+					return err
+				}
+			}
+		} else {
+			for _, e := range d.data[d.head : d.tail+1] {
+				if err := json.MarshalEncode(enc, e); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return enc.WriteToken(jsontext.EndArray)
 }
 
-// UnmarshalJSON decodes JSON into the receiver.
-func (d *Deque[E]) UnmarshalJSON(data []byte) error {
-	vec := Vec[E]{}
-	err := json.Unmarshal(data, &vec)
-	if err == nil {
-		*d = DequeOf[E](vec...)
+// UnmarshalJSONFrom decodes a JSON array or null into the receiver.
+func (d *Deque[E]) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	switch dec.PeekKind() {
+	case jsontext.KindNull:
+		if _, err := dec.ReadToken(); err != nil {
+			return err
+		}
+		*d = Deque_[E](0)
+		return nil
+	case jsontext.KindBeginArray:
+		if _, err := dec.ReadToken(); err != nil {
+			return err
+		}
+		var values []E
+		for dec.PeekKind() != jsontext.KindEndArray {
+			var elem E
+			if err := json.UnmarshalDecode(dec, &elem); err != nil {
+				return err
+			}
+			values = append(values, elem)
+		}
+		if _, err := dec.ReadToken(); err != nil {
+			return err
+		}
+		if len(values) == 0 {
+			*d = Deque_[E](0)
+		} else {
+			tail := len(values) - 1
+			*d = Deque[E]{&_DequePin[E]{data: values[:cap(values)], head: 0, tail: tail}}
+		}
+		return nil
+	default:
+		kind := dec.PeekKind()
+		if err := dec.SkipValue(); err != nil {
+			return err
+		}
+		return fmt.Errorf("deque: expected JSON array or null, got %v", kind)
 	}
-	return err
 }
