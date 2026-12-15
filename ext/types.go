@@ -36,7 +36,7 @@ type Number interface {
 // Iterator supports callback traversal with a length hint.
 type Iterator[T any] interface {
 	ForEach(func(T))
-	ForEachWhile(func(T) bool)
+	ForEachWhile(func(T) bool) bool
 	Len() int
 	Empty() bool
 }

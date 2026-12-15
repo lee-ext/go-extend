@@ -9,12 +9,11 @@
 
 ## API Map
 
-- Collections: `vec.go`, `cmp_vec.go`, `deque.go`, `dict.go`, `m_dict.go`, `set.go`, and `vec_m.go`.
+- Collections: `vec.go`, `cmp_vec.go`, `opt_vec.go`, `deque.go`, `dict.go`, `m_dict.go`, `set.go`, and `vec_m.go`.
 - Traversal: `types.go` defines callback interfaces, `iter.go` provides lazy pipelines, and `func.go` provides eager collection helpers.
 - Values: `option.go`, `num_opt.go`, `result.go`, `tuple.go`, and `try.go`.
 - Concurrency: `chan.go`, `promise.go`, `actor.go`, `launch.go`, and `type_pool.go`.
 - Binary data: `bytes.go`, `cast.go`, `num_bytes.go`, and `bit_map.go`.
-- `opt_vec.go` currently contains only a type declaration.
 
 ## Style
 

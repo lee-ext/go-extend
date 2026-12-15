@@ -25,13 +25,14 @@ func (m VecM2[E0, E1]) ForEach(fn func(T2[E0, E1])) {
 	}
 }
 
-// ForEachWhile calls fn until it returns false or traversal ends.
-func (m VecM2[E0, E1]) ForEachWhile(fn func(T2[E0, E1]) bool) {
+// ForEachWhile calls fn until it returns false or traversal ends, reporting whether traversal completed.
+func (m VecM2[E0, E1]) ForEachWhile(fn func(T2[E0, E1]) bool) bool {
 	for i := range m.Len() {
 		if !fn(T2_(m.V0[i], m.V1[i])) {
-			return
+			return false
 		}
 	}
+	return true
 }
 
 // Len returns the number of elements.
@@ -46,8 +47,11 @@ func (m VecM2[E0, E1]) Empty() bool {
 
 // ToVec returns a new vector containing the elements; element copies are shallow.
 func (m VecM2[E0, E1]) ToVec() Vec[T2[E0, E1]] {
-	rs := Vec_[T2[E0, E1]](m.Len())
-	m.ForEach(rs.Append)
+	length := m.Len()
+	rs := make(Vec[T2[E0, E1]], length)
+	for i := range length {
+		rs[i] = T2_(m.V0[i], m.V1[i])
+	}
 	return rs
 }
 
@@ -68,13 +72,14 @@ func (m VecM3[E0, E1, E2]) ForEach(fn func(T3[E0, E1, E2])) {
 	}
 }
 
-// ForEachWhile calls fn until it returns false or traversal ends.
-func (m VecM3[E0, E1, E2]) ForEachWhile(fn func(T3[E0, E1, E2]) bool) {
+// ForEachWhile calls fn until it returns false or traversal ends, reporting whether traversal completed.
+func (m VecM3[E0, E1, E2]) ForEachWhile(fn func(T3[E0, E1, E2]) bool) bool {
 	for i := range m.Len() {
 		if !fn(T3_(m.V0[i], m.V1[i], m.V2[i])) {
-			break
+			return false
 		}
 	}
+	return true
 }
 
 // Len returns the number of elements.
@@ -89,7 +94,10 @@ func (m VecM3[E0, E1, E2]) Empty() bool {
 
 // ToVec returns a new vector containing the elements; element copies are shallow.
 func (m VecM3[E0, E1, E2]) ToVec() Vec[T3[E0, E1, E2]] {
-	rs := Vec_[T3[E0, E1, E2]](m.Len())
-	m.ForEach(rs.Append)
+	length := m.Len()
+	rs := make(Vec[T3[E0, E1, E2]], length)
+	for i := range length {
+		rs[i] = T3_(m.V0[i], m.V1[i], m.V2[i])
+	}
 	return rs
 }

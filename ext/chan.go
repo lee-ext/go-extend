@@ -40,7 +40,7 @@ func (c Chan[E]) Len() int {
 	return len(c)
 }
 
-// Cap returns the storage capacity.
+// Cap returns the buffer capacity.
 func (c Chan[E]) Cap() int {
 	return cap(c)
 }
@@ -66,13 +66,16 @@ func (c Chan[E]) Recv() Opt[E] {
 	return Opt_(e, b)
 }
 
-// TryRecv receives without blocking, returning none when empty or closed and drained.
-func (c Chan[E]) TryRecv() Opt[E] {
+// TryRecv receives without blocking and distinguishes empty from closed and drained.
+func (c Chan[E]) TryRecv() RecvRes[E] {
 	select {
 	case e, b := <-c:
-		return Opt_(e, b)
+		if b {
+			return RecvRes[E]{e, _Received}
+		}
+		return RecvRes[E]{s: _Disconnected}
 	default:
-		return None[E]()
+		return RecvRes[E]{s: _ChanEmpty}
 	}
 }
 
@@ -96,7 +99,7 @@ func (c Sender[E]) Len() int {
 	return len(c)
 }
 
-// Cap returns the storage capacity.
+// Cap returns the buffer capacity.
 func (c Sender[E]) Cap() int {
 	return cap(c)
 }
@@ -149,7 +152,7 @@ func (r RecvRes[T]) IsDisconnected() bool {
 	return r.s == _Disconnected
 }
 
-// ToOpt returns the value as an option.
+// ToOpt returns the received value as an option, or none if empty or disconnected.
 func (r RecvRes[T]) ToOpt() Opt[T] {
 	return Opt_(r.v, r.s == _Received)
 }
@@ -172,7 +175,7 @@ func (c Receiver[E]) Len() int {
 	return len(c)
 }
 
-// Cap returns the storage capacity.
+// Cap returns the buffer capacity.
 func (c Receiver[E]) Cap() int {
 	return cap(c)
 }

@@ -5,7 +5,7 @@ import (
 	"slices"
 )
 
-// CmpVec is a slice-backed vector of ordered elements. Copies share storage.
+// CmpVec is a slice-backed vector of ordered elements. Copies share the backing array.
 // Concurrent use is unsafe.
 type CmpVec[E Ordered] []E
 
@@ -17,7 +17,7 @@ func CmpVec_[E Ordered](capacity int) CmpVec[E] {
 // CmpVecInit allocates length elements and optionally initializes them with initFn.
 func CmpVecInit[E Ordered](length int, initFn ...func(int) E) CmpVec[E] {
 	vec := make(CmpVec[E], length)
-	if len(initFn) > 0 {
+	if len(initFn) > 0 && initFn[0] != nil {
 		fn := initFn[0]
 		for i := range length {
 			vec[i] = fn(i)
@@ -44,13 +44,14 @@ func (v CmpVec[E]) ForEach(fn func(E)) {
 	}
 }
 
-// ForEachWhile calls fn until it returns false or traversal ends.
-func (v CmpVec[E]) ForEachWhile(fn func(E) bool) {
+// ForEachWhile calls fn until it returns false or traversal ends, reporting whether traversal completed.
+func (v CmpVec[E]) ForEachWhile(fn func(E) bool) bool {
 	for _, e := range v {
 		if !fn(e) {
-			return
+			return false
 		}
 	}
+	return true
 }
 
 // Len returns the number of elements.
@@ -104,7 +105,8 @@ func (v *CmpVec[E]) Pop() Opt[E] {
 	}
 	index := v.Len() - 1
 	last := (*v)[index]
-	v.RemoveAt(index)
+	(*v)[index] = *new(E)
+	*v = (*v)[:index]
 	return Some(last)
 }
 
@@ -261,12 +263,12 @@ func (v CmpVec[E]) Min() E {
 
 // ToReverse returns a reverse traversal view sharing the backing array.
 func (v CmpVec[E]) ToReverse() RevVec[E] {
-	return RevVec[E]{Vec[E](v)}
+	return RevVec[E]{vec: Vec[E](v)}
 }
 
 // ToIndexed returns an indexed traversal view sharing the backing array.
 func (v CmpVec[E]) ToIndexed() IdxVec[E] {
-	return IdxVec[E]{Vec[E](v)}
+	return IdxVec[E]{vec: Vec[E](v)}
 }
 
 // MarshalJSON encodes nil vectors as empty slices and byte vectors as base64 strings.
@@ -274,7 +276,7 @@ func (v CmpVec[E]) MarshalJSON() ([]byte, error) {
 	return Vec[E](v).MarshalJSON()
 }
 
-// UnmarshalJSON uses the slice decoder with support for legacy empty byte arrays.
+// UnmarshalJSON decodes a slice, using base64 strings for byte vectors.
 func (v *CmpVec[E]) UnmarshalJSON(data []byte) error {
 	return (*Vec[E])(v).UnmarshalJSON(data)
 }

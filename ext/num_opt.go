@@ -1,12 +1,10 @@
 package ext
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
-	"unsafe"
 )
 
 var (
@@ -15,18 +13,34 @@ var (
 )
 
 // OptU encodes none as zero and a present value as value+1. The maximum value is reserved.
-type OptU[T uint | uint8 | uint16 | uint32 | uint64] struct {
+type OptU[T Unsigned] struct {
 	u T
 }
 
 // OptU_ constructs a compact unsigned option using b as the presence flag.
 // It panics if b is true and u is the maximum value of T.
-func OptU_[T uint | uint8 | uint16 | uint32 | uint64](u T, b bool) OptU[T] {
+func OptU_[T Unsigned](u T, b bool) OptU[T] {
 	o := OptU[T]{}
 	if b {
 		o.Set(u)
 	}
 	return o
+}
+
+// D returns the value and whether it is present.
+func (o OptU[T]) D() (T, bool) {
+	if o.IsSome() {
+		return o.get(), true
+	}
+	return 0, false
+}
+
+// ToOpt returns the value as an option.
+func (o OptU[T]) ToOpt() Opt[T] {
+	if o.IsSome() {
+		return Some(o.get())
+	}
+	return None[T]()
 }
 
 // IsSome reports whether a value is present.
@@ -37,6 +51,16 @@ func (o OptU[T]) IsSome() bool {
 // IsNone reports whether the value is none.
 func (o OptU[T]) IsNone() bool {
 	return !o.IsSome()
+}
+
+// IsZero reports whether the option is none.
+func (o OptU[T]) IsZero() bool {
+	return o.IsNone()
+}
+
+// Clear resets the option to none.
+func (o *OptU[T]) Clear() {
+	*o = OptU[T]{}
 }
 
 // Set stores a present value. It panics if u is the maximum value of T.
@@ -63,7 +87,7 @@ func (o OptU[T]) Get() T {
 	if o.IsSome() {
 		return o.get()
 	}
-	panic(errors.New("option is none"))
+	panic(_OptIsNoneErr)
 }
 
 // Get_ returns the value, or the zero value if absent.
@@ -90,7 +114,7 @@ func (o OptU[T]) GetElse(f func() T) T {
 	return f()
 }
 
-// MarshalJSON encodes the value as JSON.
+// MarshalJSON encodes the value as JSON, or null if none.
 func (o OptU[T]) MarshalJSON() ([]byte, error) {
 	if o.IsSome() {
 		return json.Marshal(o.get())
@@ -120,18 +144,34 @@ func (o OptU[T]) String() string {
 }
 
 // OptI encodes none as zero by shifting nonpositive values. The minimum value is reserved.
-type OptI[T int | int8 | int16 | int32 | int64] struct {
+type OptI[T Signed] struct {
 	i T
 }
 
 // OptI_ constructs a compact signed option using b as the presence flag.
 // It panics if b is true and i is the minimum value of T.
-func OptI_[T int | int8 | int16 | int32 | int64](i T, b bool) OptI[T] {
+func OptI_[T Signed](i T, b bool) OptI[T] {
 	o := OptI[T]{}
 	if b {
 		o.Set(i)
 	}
 	return o
+}
+
+// D returns the value and whether it is present.
+func (o OptI[T]) D() (T, bool) {
+	if o.IsSome() {
+		return o.get(), true
+	}
+	return 0, false
+}
+
+// ToOpt returns the value as an option.
+func (o OptI[T]) ToOpt() Opt[T] {
+	if o.IsSome() {
+		return Some(o.get())
+	}
+	return None[T]()
 }
 
 // IsSome reports whether a value is present.
@@ -142,6 +182,16 @@ func (o OptI[T]) IsSome() bool {
 // IsNone reports whether the value is none.
 func (o OptI[T]) IsNone() bool {
 	return !o.IsSome()
+}
+
+// IsZero reports whether the option is none.
+func (o OptI[T]) IsZero() bool {
+	return o.IsNone()
+}
+
+// Clear resets the option to none.
+func (o *OptI[T]) Clear() {
+	*o = OptI[T]{}
 }
 
 // Set stores a present value. It panics if i is the minimum value of T.
@@ -174,7 +224,7 @@ func (o OptI[T]) Get() T {
 	if o.IsSome() {
 		return o.get()
 	}
-	panic(errors.New("option is none"))
+	panic(_OptIsNoneErr)
 }
 
 // Get_ returns the value, or the zero value if absent.
@@ -201,7 +251,7 @@ func (o OptI[T]) GetElse(f func() T) T {
 	return f()
 }
 
-// MarshalJSON encodes the value as JSON.
+// MarshalJSON encodes the value as JSON, or null if none.
 func (o OptI[T]) MarshalJSON() ([]byte, error) {
 	if o.IsSome() {
 		return json.Marshal(o.get())
@@ -232,12 +282,13 @@ func (o OptI[T]) String() string {
 
 // OptF encodes none as positive zero and a present positive zero as negative zero.
 // Passing negative zero to Set clears the option.
-type OptF[T float32 | float64] struct {
+// Do not compare OptF values with == or use them as map keys because -0.0 == +0.0.
+type OptF[T Float] struct {
 	f T
 }
 
 // OptF_ constructs a compact floating-point option using b as the presence flag.
-func OptF_[T float32 | float64](f T, b bool) OptF[T] {
+func OptF_[T Float](f T, b bool) OptF[T] {
 	o := OptF[T]{}
 	if b {
 		o.Set(f)
@@ -245,9 +296,32 @@ func OptF_[T float32 | float64](f T, b bool) OptF[T] {
 	return o
 }
 
-// Opt converts to a regular option; it panics if none.
-func (o OptF[T]) Opt() Opt[T] {
-	return Opt_(o.Get(), o.IsSome())
+// D returns the value and whether it is present.
+func (o OptF[T]) D() (T, bool) {
+	if o.IsSome() {
+		return o.get(), true
+	}
+	return 0, false
+}
+
+// ToOpt returns the value as an option.
+func (o OptF[T]) ToOpt() Opt[T] {
+	if o.IsSome() {
+		return Some(o.get())
+	}
+	return None[T]()
+}
+
+// Equal reports whether o and other have the same presence state and equal values.
+func (o OptF[T]) Equal(other OptF[T]) bool {
+	oSome, otherSome := o.IsSome(), other.IsSome()
+	if !oSome && !otherSome {
+		return true
+	}
+	if oSome != otherSome {
+		return false
+	}
+	return o.get() == other.get()
 }
 
 // IsSome reports whether a value is present.
@@ -255,14 +329,7 @@ func (o OptF[T]) IsSome() bool {
 	if o.f != 0 {
 		return true
 	}
-	switch unsafe.Sizeof(o.f) {
-	case 4:
-		return math.Float32bits(float32(o.f))&(1<<31) != 0
-	case 8:
-		return math.Float64bits(float64(o.f))&(1<<63) != 0
-	default:
-		return false
-	}
+	return math.Signbit(float64(o.f))
 }
 
 // IsNone reports whether the value is none.
@@ -270,7 +337,17 @@ func (o OptF[T]) IsNone() bool {
 	return !o.IsSome()
 }
 
-// Set stores a present value using the compact encoding.
+// IsZero reports whether the option is none.
+func (o OptF[T]) IsZero() bool {
+	return o.IsNone()
+}
+
+// Clear resets the option to none.
+func (o *OptF[T]) Clear() {
+	*o = OptF[T]{}
+}
+
+// Set stores a present value using the compact encoding; passing -0.0 clears the option.
 func (o *OptF[T]) Set(f T) {
 	if f == 0 {
 		f = -f
@@ -290,7 +367,7 @@ func (o OptF[T]) Get() T {
 	if o.IsSome() {
 		return o.get()
 	}
-	panic(errors.New("option is none"))
+	panic(_OptIsNoneErr)
 }
 
 // Get_ returns the value, or the zero value if absent.
@@ -317,7 +394,7 @@ func (o OptF[T]) GetElse(f func() T) T {
 	return f()
 }
 
-// MarshalJSON encodes the value as JSON.
+// MarshalJSON encodes the value as JSON, or null if none.
 func (o OptF[T]) MarshalJSON() ([]byte, error) {
 	if o.IsSome() {
 		return json.Marshal(o.get())
@@ -351,7 +428,7 @@ func (o OptF[T]) String() string {
 }
 
 func decodeOptNumber[T Number](data []byte) (value T, present bool, err error) {
-	if bytes.Equal(bytes.Trim(data, " \t\r\n"), []byte("null")) {
+	if isJSONNull(data) {
 		return value, false, nil
 	}
 	err = json.Unmarshal(data, &value)

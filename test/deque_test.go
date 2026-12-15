@@ -46,8 +46,8 @@ func assertDequeModel(t *testing.T, d Deque[int], want []int) {
 		t.Fatalf("ToSeq2 = %v, want %v", indexed, want)
 	}
 	for i, v := range want {
-		if d.Get(i) != v {
-			t.Fatalf("Get(%d) = %d, want %d", i, d.Get(i), v)
+		if got := d.Get(i); !got.IsSome() || got.Get() != v {
+			t.Fatalf("Get(%d) = %v, want %d", i, got, v)
 		}
 	}
 	if len(want) == 0 {
@@ -301,8 +301,8 @@ func TestDequeInvalidIndicesPreserveState(t *testing.T) {
 	for _, values := range [][]int{nil, {1}, {1, 2, 3}} {
 		d := DequeOf(values...)
 		for _, index := range []int{-100, -1, len(values), len(values) + 100} {
-			if !panics(func() { d.Get(index) }) {
-				t.Fatalf("Get(%d) did not panic for %v", index, values)
+			if got := d.Get(index); got.IsSome() {
+				t.Fatalf("Get(%d) = %v, want None for %v", index, got, values)
 			}
 			if !panics(func() { d.Set(index, 99) }) {
 				t.Fatalf("Set(%d) did not panic for %v", index, values)

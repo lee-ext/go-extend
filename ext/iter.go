@@ -7,24 +7,33 @@ type Iter[T any] struct {
 
 // ForEach calls fn for each element.
 func (i Iter[T]) ForEach(fn func(T)) {
+	if i.ts == nil {
+		return
+	}
 	i.ts.ForEach(fn)
 }
 
-// ForEachWhile calls fn until it returns false or traversal ends.
-func (i Iter[T]) ForEachWhile(fn func(T) bool) {
-	i.ts.ForEachWhile(fn)
+// ForEachWhile calls fn until it returns false or traversal ends, reporting whether traversal completed.
+func (i Iter[T]) ForEachWhile(fn func(T) bool) bool {
+	if i.ts == nil {
+		return true
+	}
+	return i.ts.ForEachWhile(fn)
 }
 
 // Len returns the source's size hint. Filtering and flat mapping may change
 // the number of yielded elements, so this is not necessarily an exact count.
 func (i Iter[T]) Len() int {
-	return i.ts.Len()
+	if i.ts == nil {
+		return 0
+	}
+	return max(i.ts.Len(), 0)
 }
 
 // Empty reports whether the source is known to be empty without evaluating
 // lazy callbacks. A false result does not guarantee that any element is yielded.
 func (i Iter[T]) Empty() bool {
-	return i.ts.Empty()
+	return i.ts == nil || i.ts.Empty()
 }
 
 type _MapIter[T, R any] struct {
@@ -39,9 +48,9 @@ func (i _MapIter[T, R]) ForEach(fn func(R)) {
 	})
 }
 
-// ForEachWhile calls fn until it returns false or traversal ends.
-func (i _MapIter[T, R]) ForEachWhile(fn func(R) bool) {
-	i.ts.ForEachWhile(func(t T) bool {
+// ForEachWhile calls fn until it returns false or traversal ends, reporting whether traversal completed.
+func (i _MapIter[T, R]) ForEachWhile(fn func(R) bool) bool {
+	return i.ts.ForEachWhile(func(t T) bool {
 		return fn(i.fn(t))
 	})
 }
@@ -70,9 +79,9 @@ func (i _FilterIter[T]) ForEach(fn func(T)) {
 	})
 }
 
-// ForEachWhile calls fn until it returns false or traversal ends.
-func (i _FilterIter[T]) ForEachWhile(fn func(T) bool) {
-	i.ts.ForEachWhile(func(t T) bool {
+// ForEachWhile calls fn until it returns false or traversal ends, reporting whether traversal completed.
+func (i _FilterIter[T]) ForEachWhile(fn func(T) bool) bool {
+	return i.ts.ForEachWhile(func(t T) bool {
 		if i.fn(t) {
 			return fn(t)
 		}
@@ -104,9 +113,9 @@ func (i _FilterMapIter[T, R]) ForEach(fn func(R)) {
 	})
 }
 
-// ForEachWhile calls fn until it returns false or traversal ends.
-func (i _FilterMapIter[T, R]) ForEachWhile(fn func(R) bool) {
-	i.ts.ForEachWhile(func(t T) bool {
+// ForEachWhile calls fn until it returns false or traversal ends, reporting whether traversal completed.
+func (i _FilterMapIter[T, R]) ForEachWhile(fn func(R) bool) bool {
+	return i.ts.ForEachWhile(func(t T) bool {
 		if r, b := i.fn(t).D(); b {
 			return fn(r)
 		}
@@ -136,15 +145,10 @@ func (i _FlattenIter[T, TS]) ForEach(fn func(T)) {
 	})
 }
 
-// ForEachWhile calls fn until it returns false or traversal ends.
-func (i _FlattenIter[T, TS]) ForEachWhile(fn func(T) bool) {
-	i.tg.ForEachWhile(func(ts TS) bool {
-		b := true
-		ts.ForEachWhile(func(t T) bool {
-			b = fn(t)
-			return b
-		})
-		return b
+// ForEachWhile calls fn until it returns false or traversal ends, reporting whether traversal completed.
+func (i _FlattenIter[T, TS]) ForEachWhile(fn func(T) bool) bool {
+	return i.tg.ForEachWhile(func(ts TS) bool {
+		return ts.ForEachWhile(fn)
 	})
 }
 
@@ -170,15 +174,10 @@ func (i _FlatMapIter[T, R, RS]) ForEach(fn func(R)) {
 	})
 }
 
-// ForEachWhile calls fn until it returns false or traversal ends.
-func (i _FlatMapIter[T, R, RS]) ForEachWhile(fn func(R) bool) {
-	i.ts.ForEachWhile(func(t T) bool {
-		b := true
-		i.fn(t).ForEachWhile(func(r R) bool {
-			b = fn(r)
-			return b
-		})
-		return b
+// ForEachWhile calls fn until it returns false or traversal ends, reporting whether traversal completed.
+func (i _FlatMapIter[T, R, RS]) ForEachWhile(fn func(R) bool) bool {
+	return i.ts.ForEachWhile(func(t T) bool {
+		return i.fn(t).ForEachWhile(fn)
 	})
 }
 
@@ -194,21 +193,33 @@ func (i _FlatMapIter[T, R, RS]) Empty() bool {
 
 // IterMap lazily transforms elements on each traversal.
 func IterMap[T, R any](i Iter[T], fn func(T) R) Iter[R] {
+	if i.ts == nil {
+		return Iter[R]{}
+	}
 	return Iter[R]{ts: _MapIter[T, R]{ts: i.ts, fn: fn}}
 }
 
 // Filter lazily yields elements matching fn.
 func (i Iter[T]) Filter(fn func(T) bool) Iter[T] {
+	if i.ts == nil {
+		return Iter[T]{}
+	}
 	return Iter[T]{ts: _FilterIter[T]{ts: i.ts, fn: fn}}
 }
 
 // IterFilterMap lazily transforms elements and skips none results.
 func IterFilterMap[T, R any](i Iter[T], fn func(T) Opt[R]) Iter[R] {
+	if i.ts == nil {
+		return Iter[R]{}
+	}
 	return Iter[R]{ts: _FilterMapIter[T, R]{ts: i.ts, fn: fn}}
 }
 
 // IterFlatMap lazily maps and traverses each nested iterator in one pass.
 func IterFlatMap[T, R any, RS Iterator[R]](i Iter[T], fn func(T) RS) Iter[R] {
+	if i.ts == nil {
+		return Iter[R]{}
+	}
 	return Iter[R]{ts: _FlatMapIter[T, R, RS]{ts: i.ts, fn: fn}}
 }
 
@@ -218,7 +229,7 @@ func IterFlatMapEager[T, R any, RS Iterator[R]](i Iter[T], fn func(T) RS) Iter[R
 	rg := Vec_[RS](i.Len())
 	i.ForEach(func(t T) {
 		rs := fn(t)
-		total += rs.Len()
+		total += max(rs.Len(), 0)
 		rg.Append(rs)
 	})
 	return Iter[R]{ts: _FlattenIter[R, RS]{tg: rg, total: total}}
@@ -228,9 +239,12 @@ func IterFlatMapEager[T, R any, RS Iterator[R]](i Iter[T], fn func(T) RS) Iter[R
 // It traverses the outer source immediately for a length hint, so the
 // source must support repeated traversal.
 func IterFlatten[R any, RS Iterator[R]](i Iter[RS]) Iter[R] {
+	if i.ts == nil {
+		return Iter[R]{}
+	}
 	total := 0
 	i.ForEach(func(rs RS) {
-		total += rs.Len()
+		total += max(rs.Len(), 0)
 	})
 	return Iter[R]{ts: _FlattenIter[R, RS]{tg: i.ts, total: total}}
 }

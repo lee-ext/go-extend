@@ -31,13 +31,14 @@ func (d MDict[K, V]) ForEach(fn func(KV[K, Vec[V]])) {
 	}
 }
 
-// ForEachWhile calls fn until it returns false or traversal ends.
-func (d MDict[K, V]) ForEachWhile(fn func(KV[K, Vec[V]]) bool) {
+// ForEachWhile calls fn until it returns false or traversal ends, reporting whether traversal completed.
+func (d MDict[K, V]) ForEachWhile(fn func(KV[K, Vec[V]]) bool) bool {
 	for k, v := range d {
 		if !fn(KV_(k, v)) {
-			return
+			return false
 		}
 	}
+	return true
 }
 
 // Len returns the number of elements.
@@ -67,24 +68,24 @@ func (d MDict[K, V]) MStore(key K, values ...V) {
 	d[key] = append(d[key], values...)
 }
 
-// LoadOrMStore stores the supplied slice if absent and returns the previous shared slice, or
-// nil. Coordinate mutation of shared storage.
-func (d MDict[K, V]) LoadOrMStore(key K, values ...V) Vec[V] {
+// LoadOrMStore stores the supplied slice if absent and returns the previous shared slice as an
+// option. Coordinate mutation of shared storage.
+func (d MDict[K, V]) LoadOrMStore(key K, values ...V) Opt[Vec[V]] {
 	v, b := d[key]
 	if !b {
 		d[key] = values
 	}
-	return v
+	return Opt_(v, b)
 }
 
-// LoadAndDelete removes key and returns its former slice without copying; existing aliases
-// remain shared.
-func (d MDict[K, V]) LoadAndDelete(key K) Vec[V] {
+// LoadAndDelete removes key and returns its former slice as an option without copying;
+// existing aliases remain shared.
+func (d MDict[K, V]) LoadAndDelete(key K) Opt[Vec[V]] {
 	v, b := d[key]
 	if b {
 		delete(d, key)
 	}
-	return v
+	return Opt_(v, b)
 }
 
 // Delete removes the entry for key.
@@ -92,7 +93,7 @@ func (d MDict[K, V]) Delete(key K) {
 	delete(d, key)
 }
 
-// ToVec returns a new vector containing the elements; element copies are shallow.
+// ToVec returns entries in a new vector with unspecified order; stored slices remain shared.
 func (d MDict[K, V]) ToVec() Vec[KV[K, Vec[V]]] {
 	vec := Vec_[KV[K, Vec[V]]](d.Len())
 	for k, v := range d {
@@ -110,7 +111,7 @@ func (d MDict[K, V]) Keys() Vec[K] {
 	return vec
 }
 
-// Values returns values in a new vector with unspecified order; element copies are shallow.
+// Values returns value vectors in a new vector with unspecified order; stored slices remain shared.
 func (d MDict[K, V]) Values() Vec[Vec[V]] {
 	vec := Vec_[Vec[V]](d.Len())
 	for _, v := range d {
@@ -124,9 +125,17 @@ func (d MDict[K, V]) Clear() {
 	clear(d)
 }
 
-// AppendSelf appends the supplied vector to the existing values for its key.
+// AppendSelf appends kv.V to the vector for kv.K and returns the updated MDict.
 func (d MDict[K, V]) AppendSelf(kv KV[K, V]) MDict[K, V] {
+	if d == nil {
+		d = MDict_[K, V](1)
+	}
 	k, v := kv.D()
 	d[k] = append(d[k], v)
+	return d
+}
+
+// D returns the shared mutable map; callers must synchronize concurrent mutation.
+func (d MDict[K, V]) D() map[K]Vec[V] {
 	return d
 }

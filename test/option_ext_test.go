@@ -38,6 +38,31 @@ func TestOptSomeNone(t *testing.T) {
 	if Opt_(3, true).Get() != 3 || Opt_(3, false).IsSome() {
 		t.Error("bad Opt_")
 	}
+	if Opt_(3, false) != None[int]() {
+		t.Error("Opt_(3, false) must equal None[int]()")
+	}
+	if v, ok := Opt_(3, false).D(); v != 0 || ok {
+		t.Errorf("Opt_(3, false).D() = %v, %v, want 0, false", v, ok)
+	}
+}
+
+func TestOptJSON(t *testing.T) {
+	if b, err := json.Marshal(Some(42)); err != nil || string(b) != "42" {
+		t.Errorf("Marshal(Some) = %s, %v", b, err)
+	}
+	if b, err := json.Marshal(None[int]()); err != nil || string(b) != "null" {
+		t.Errorf("Marshal(None) = %s, %v", b, err)
+	}
+	var got Opt[int]
+	if err := json.Unmarshal([]byte(`99`), &got); err != nil || !got.IsSome() || got.Get() != 99 || got.IsZero() {
+		t.Errorf("Unmarshal = %v, %v", got, err)
+	}
+	if err := json.Unmarshal([]byte(`null`), &got); err != nil || !got.IsNone() || !got.IsZero() {
+		t.Errorf("Unmarshal(null) = %v, %v", got, err)
+	}
+	if err := (*Opt[int])(nil).UnmarshalJSON([]byte(`1`)); err == nil {
+		t.Error("nil Opt UnmarshalJSON should error")
+	}
 }
 
 func TestOptTake(t *testing.T) {
@@ -92,6 +117,36 @@ func TestNzOpt(t *testing.T) {
 	}
 	if !panics(func() { none.Get() }) {
 		t.Error("NzOpt None.Get should panic")
+	}
+	if some.Get_() != 3 || none.Get_() != 0 {
+		t.Errorf("NzOpt.Get_ = %d / %d", some.Get_(), none.Get_())
+	}
+	if taken := some.Take(); taken.Get() != 3 || !some.IsNone() {
+		t.Errorf("NzOpt.Take = %v, rest=%v", taken, some)
+	}
+	some = NzOpt_(7)
+	some.Clear()
+	if !some.IsNone() || !some.IsZero() {
+		t.Error("NzOpt.Clear should leave zero/none")
+	}
+	if negZero := NzOpt_(math.Copysign(0, -1)); !negZero.IsNone() || !negZero.IsZero() {
+		t.Error("NzOpt(-0.0) should report IsNone and IsZero")
+	}
+	if b, err := json.Marshal(NzOpt_(42)); err != nil || string(b) != "42" {
+		t.Errorf("NzOpt Marshal = %s, %v", b, err)
+	}
+	if b, err := json.Marshal(NzOpt_(0)); err != nil || string(b) != "null" {
+		t.Errorf("NzOpt Marshal none = %s, %v", b, err)
+	}
+	var nzGot NzOpt[int]
+	if err := json.Unmarshal([]byte(`19`), &nzGot); err != nil || nzGot.Get() != 19 {
+		t.Errorf("NzOpt Unmarshal = %v, %v", nzGot, err)
+	}
+	if err := json.Unmarshal([]byte(`null`), &nzGot); err != nil || !nzGot.IsNone() {
+		t.Errorf("NzOpt Unmarshal null = %v, %v", nzGot, err)
+	}
+	if err := (*NzOpt[int])(nil).UnmarshalJSON([]byte(`1`)); err == nil {
+		t.Error("nil NzOpt UnmarshalJSON should error")
 	}
 }
 
@@ -268,8 +323,11 @@ func TestOptF(t *testing.T) {
 	if !panics(func() { n.Get() }) {
 		t.Error("OptF none Get should panic")
 	}
-	if got := o.Opt(); got.Get() != -1.5 || !got.IsSome() {
-		t.Errorf("OptF.Opt = %v", got)
+	if got := o.ToOpt(); got.Get() != -1.5 || !got.IsSome() {
+		t.Errorf("OptF.ToOpt = %v", got)
+	}
+	if got := n.ToOpt(); got.IsSome() {
+		t.Errorf("OptF none ToOpt = %v", got)
 	}
 	f32 := OptF_[float32](1.25, true)
 	if f32.Get() != 1.25 || !f32.IsSome() {
@@ -353,5 +411,57 @@ func testOptFZeroRoundTrip[T float32 | float64](t *testing.T) {
 		if err := json.Unmarshal(encoded, &decoded); err != nil || !decoded.IsSome() || decoded.Get() != 0 || math.Signbit(float64(decoded.Get())) {
 			t.Errorf("Unmarshal(%s) = %v, %v, want present positive zero", encoded, decoded, err)
 		}
+	}
+}
+
+func TestCompactOptSymmetryAndCustomTypes(t *testing.T) {
+	type myU uint32
+	type myI int32
+	type myF float64
+
+	u := OptU_[myU](10, true)
+	if u.IsZero() {
+		t.Fatal("OptU some must not be IsZero")
+	}
+	if v, ok := u.D(); !ok || v != 10 || u.ToOpt().Get() != 10 {
+		t.Fatalf("OptU custom D/ToOpt = %v, %v", v, ok)
+	}
+	u.Clear()
+	if !u.IsZero() {
+		t.Fatal("OptU cleared must be IsZero")
+	}
+	if v, ok := u.D(); ok || v != 0 || u.ToOpt().IsSome() {
+		t.Fatalf("OptU Clear = %v, %v", v, ok)
+	}
+
+	i := OptI_[myI](-5, true)
+	if i.IsZero() {
+		t.Fatal("OptI some must not be IsZero")
+	}
+	if v, ok := i.D(); !ok || v != -5 || i.ToOpt().Get() != -5 {
+		t.Fatalf("OptI custom D/ToOpt = %v, %v", v, ok)
+	}
+	i.Clear()
+	if !i.IsZero() {
+		t.Fatal("OptI cleared must be IsZero")
+	}
+	if v, ok := i.D(); ok || v != 0 || i.ToOpt().IsSome() {
+		t.Fatalf("OptI Clear = %v, %v", v, ok)
+	}
+
+	f := OptF_[myF](0, true)
+	var fNone OptF[myF]
+	if f.Equal(fNone) || fNone.Equal(f) || !f.Equal(OptF_[myF](0, true)) || !fNone.Equal(OptF[myF]{}) {
+		t.Error("OptF.Equal failed to distinguish Some(0) and None")
+	}
+	if !f.IsSome() || f.IsZero() || !fNone.IsZero() {
+		t.Error("OptF.IsZero failed")
+	}
+	if v, ok := f.D(); !ok || v != 0 || f.ToOpt().Get() != 0 {
+		t.Fatalf("OptF custom D/ToOpt = %v, %v", v, ok)
+	}
+	f.Clear()
+	if v, ok := f.D(); ok || v != 0 || f.ToOpt().IsSome() {
+		t.Fatalf("OptF Clear = %v, %v", v, ok)
 	}
 }

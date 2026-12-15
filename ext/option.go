@@ -1,6 +1,8 @@
 package ext
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 )
@@ -15,7 +17,10 @@ type Opt[T any] struct {
 
 // Opt_ constructs an option using b as the presence flag.
 func Opt_[T any](t T, b bool) Opt[T] {
-	return Opt[T]{t, b}
+	if b {
+		return Opt[T]{t, true}
+	}
+	return Opt[T]{}
 }
 
 // PtrToOpt copies the pointed-to value into an option, or returns none for nil.
@@ -51,7 +56,12 @@ func (o Opt[T]) IsNone() bool {
 	return !o.b
 }
 
-// ToVec returns a new vector containing the elements; element copies are shallow.
+// IsZero reports whether the option is none.
+func (o Opt[T]) IsZero() bool {
+	return !o.b
+}
+
+// ToVec returns a single-element vector when present, or an empty vector when none.
 func (o Opt[T]) ToVec() Vec[T] {
 	if o.IsSome() {
 		return VecOf(o.v)
@@ -98,6 +108,31 @@ func (o *Opt[T]) Take() Opt[T] {
 	return o_
 }
 
+// MarshalJSON encodes the value as JSON, or null if none.
+func (o Opt[T]) MarshalJSON() ([]byte, error) {
+	if o.IsSome() {
+		return json.Marshal(o.v)
+	}
+	return []byte("null"), nil
+}
+
+// UnmarshalJSON decodes a JSON value into Some, or null into none.
+func (o *Opt[T]) UnmarshalJSON(data []byte) error {
+	if o == nil {
+		return _UnmarshalJSONNilPtrErr
+	}
+	if isJSONNull(data) {
+		*o = None[T]()
+		return nil
+	}
+	var value T
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*o = Some(value)
+	return nil
+}
+
 // String returns a textual representation.
 func (o Opt[T]) String() string {
 	if o.IsSome() {
@@ -131,7 +166,12 @@ func (o NzOpt[T]) IsNone() bool {
 	return o.v == *new(T)
 }
 
-// ToVec returns a new vector containing the elements; element copies are shallow.
+// IsZero reports whether the option is none.
+func (o NzOpt[T]) IsZero() bool {
+	return o.IsNone()
+}
+
+// ToVec returns a single-element vector when present, or an empty vector when none.
 func (o NzOpt[T]) ToVec() Vec[T] {
 	if o.IsSome() {
 		return VecOf(o.v)
@@ -155,6 +195,11 @@ func (o NzOpt[T]) Get() T {
 	panic(_OptIsNoneErr)
 }
 
+// Get_ returns the value, or the zero value if absent.
+func (o NzOpt[T]) Get_() T {
+	return o.v
+}
+
 // GetOr returns the value, or t if absent.
 func (o NzOpt[T]) GetOr(t T) T {
 	if o.IsSome() {
@@ -171,10 +216,51 @@ func (o NzOpt[T]) GetElse(fn func() T) T {
 	return fn()
 }
 
+// Clear resets the option to none.
+func (o *NzOpt[T]) Clear() {
+	*o = NzOpt[T]{}
+}
+
+// Take returns the current option and resets it to none.
+func (o *NzOpt[T]) Take() NzOpt[T] {
+	prev := *o
+	*o = NzOpt[T]{}
+	return prev
+}
+
+// MarshalJSON encodes the value as JSON, or null if none.
+func (o NzOpt[T]) MarshalJSON() ([]byte, error) {
+	if o.IsSome() {
+		return json.Marshal(o.v)
+	}
+	return []byte("null"), nil
+}
+
+// UnmarshalJSON decodes a JSON value, or null into none.
+func (o *NzOpt[T]) UnmarshalJSON(data []byte) error {
+	if o == nil {
+		return _UnmarshalJSONNilPtrErr
+	}
+	if isJSONNull(data) {
+		*o = NzOpt[T]{}
+		return nil
+	}
+	var value T
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*o = NzOpt[T]{value}
+	return nil
+}
+
 // String returns a textual representation.
 func (o NzOpt[T]) String() string {
 	if o.IsSome() {
 		return fmt.Sprintf("some(%v)", o.v)
 	}
 	return "none"
+}
+
+func isJSONNull(data []byte) bool {
+	return bytes.Equal(bytes.Trim(data, " \t\r\n"), []byte("null"))
 }

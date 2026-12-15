@@ -52,6 +52,11 @@ func TestDictStore(t *testing.T) {
 	if got := d.AppendSelf(KV_("c", 3)); !maps.Equal(got, d) || d.Load("c").Get() != 3 {
 		t.Errorf("AppendSelf = %v", got)
 	}
+	var nilDict Dict[string, int]
+	nilDict = nilDict.AppendSelf(KV_("k", 1))
+	if nilDict.Load("k").Get() != 1 {
+		t.Errorf("nil Dict.AppendSelf = %v", nilDict)
+	}
 }
 
 func TestDictViews(t *testing.T) {
@@ -82,6 +87,9 @@ func TestDictViews(t *testing.T) {
 	if got := IntactTo(d.Iter(), Dict_[string, int]); !maps.Equal(got, d) {
 		t.Errorf("Iter collect = %v", got)
 	}
+	if raw := d.D(); raw["a"] != 1 || raw["b"] != 2 {
+		t.Errorf("Dict.D = %v", raw)
+	}
 	d.Clear()
 	if !d.Empty() {
 		t.Errorf("Clear = %v", d)
@@ -102,20 +110,33 @@ func TestMDictStore(t *testing.T) {
 	if m.Load("z").IsSome() {
 		t.Error("absent Load should be None")
 	}
-	if old := m.LoadOrMStore("c", 5, 6); old != nil {
+	if old := m.LoadOrMStore("c", 5, 6); old.IsSome() {
 		t.Errorf("LoadOrMStore absent old = %v", old)
 	}
 	if got := m.Load("c").Get(); !slices.Equal(got, VecOf(5, 6)) {
 		t.Errorf("LoadOrMStore stored = %v", got)
 	}
-	if old := m.LoadOrMStore("c", 9); !slices.Equal(old, VecOf(5, 6)) {
+	if old := m.LoadOrMStore("c", 9); !old.IsSome() || !slices.Equal(old.Get(), VecOf(5, 6)) {
 		t.Errorf("LoadOrMStore existing old = %v", old)
 	}
 	if got := m.Load("c").Get(); !slices.Equal(got, VecOf(5, 6)) {
 		t.Errorf("LoadOrMStore should not overwrite, got %v", got)
 	}
-	if got := m.LoadAndDelete("a"); !slices.Equal(got, VecOf(1, 2)) || m.Load("a").IsSome() {
+	if got := m.LoadAndDelete("a"); !got.IsSome() || !slices.Equal(got.Get(), VecOf(1, 2)) || m.Load("a").IsSome() {
 		t.Errorf("LoadAndDelete = %v", got)
+	}
+	if got := m.LoadAndDelete("missing"); got.IsSome() {
+		t.Errorf("LoadAndDelete absent = %v", got)
+	}
+	m.MStore("nilKey")
+	if old := m.LoadOrMStore("nilKey", 1); !old.IsSome() || old.Get() != nil {
+		t.Errorf("LoadOrMStore on nil entry = %v", old)
+	}
+	if got := m.LoadAndDelete("nilKey"); !got.IsSome() || got.Get() != nil {
+		t.Errorf("LoadAndDelete on nil entry = %v", got)
+	}
+	if raw := m.D(); raw["c"] == nil {
+		t.Errorf("MDict.D() = %v", raw)
 	}
 	m.Delete("b")
 	if m.Load("b").IsSome() {
@@ -123,6 +144,11 @@ func TestMDictStore(t *testing.T) {
 	}
 	if got := m.AppendSelf(KV_("d", 7)); !slices.Equal(got.Load("d").Get(), VecOf(7)) {
 		t.Errorf("AppendSelf = %v", got)
+	}
+	var nilMDict MDict[string, int]
+	nilMDict = nilMDict.AppendSelf(KV_("k", 9))
+	if !slices.Equal(nilMDict.Load("k").Get(), VecOf(9)) {
+		t.Errorf("nil MDict.AppendSelf = %v", nilMDict)
 	}
 }
 

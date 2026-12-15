@@ -2,6 +2,7 @@ package ext
 
 import (
 	"errors"
+	"math/bits"
 	"slices"
 	"unsafe"
 )
@@ -14,7 +15,7 @@ type BitMap[T Integer] struct {
 	value T
 }
 
-// BitMap_ constructs a BitMap value.
+// BitMap_ constructs a BitMap initialized with value.
 func BitMap_[T Integer](value T) BitMap[T] {
 	return BitMap[T]{value}
 }
@@ -24,8 +25,11 @@ func (bm *BitMap[T]) Value() T {
 	return bm.value
 }
 
-// Set updates the indexed value.
+// Set updates the indexed bit; it panics if index is negative.
 func (bm *BitMap[T]) Set(index int, b bool) {
+	if index < 0 {
+		panic(_BitMapIndexErr)
+	}
 	v := bm.value
 	if b {
 		v |= T(1) << index
@@ -35,9 +39,9 @@ func (bm *BitMap[T]) Set(index int, b bool) {
 	bm.value = v
 }
 
-// Get returns the indexed bit, or false beyond the integer width.
+// Get returns the indexed bit, or false if index is out of range.
 func (bm *BitMap[T]) Get(index int) bool {
-	if index >= int(unsafe.Sizeof(bm.value))*8 {
+	if index < 0 || index >= int(unsafe.Sizeof(bm.value))*8 {
 		return false
 	}
 	return bm.get(index)
@@ -45,14 +49,16 @@ func (bm *BitMap[T]) Get(index int) bool {
 
 // Count returns the number of set bits.
 func (bm *BitMap[T]) Count() int {
-	count := 0
-	length := int(unsafe.Sizeof(bm.value)) * 8
-	for i := range length {
-		if bm.get(i) {
-			count += 1
-		}
+	switch unsafe.Sizeof(bm.value) {
+	case 1:
+		return bits.OnesCount8(uint8(bm.value))
+	case 2:
+		return bits.OnesCount16(uint16(bm.value))
+	case 4:
+		return bits.OnesCount32(uint32(bm.value))
+	default:
+		return bits.OnesCount64(uint64(bm.value))
 	}
-	return count
 }
 
 func (bm *BitMap[T]) get(index int) bool {
@@ -107,11 +113,8 @@ func (bm *BytesBitMap) Get(index int) bool {
 // Count returns the number of set bits.
 func (bm *BytesBitMap) Count() int {
 	count := 0
-	length := len(bm.value) * 8
-	for i := range length {
-		if bm.get(i) {
-			count += 1
-		}
+	for _, b := range bm.value {
+		count += bits.OnesCount8(b)
 	}
 	return count
 }
@@ -122,8 +125,9 @@ func (bm *BytesBitMap) Len() int {
 }
 
 func (bm *BytesBitMap) grow(length int) {
-	if length > len(bm.value) {
-		bm.value = append(bm.value, make([]byte, length-len(bm.value))...)
+	if oldLen := len(bm.value); length > oldLen {
+		bm.value = slices.Grow(bm.value, length-oldLen)[:length]
+		clear(bm.value[oldLen:])
 	}
 }
 
@@ -175,7 +179,7 @@ func (bm *Bytes2BitMap) Get(index int) uint8 {
 	return (bm.bm.value[byteIndex] >> ((index % 4) * 2)) & 3
 }
 
-// Len returns the number of elements.
+// Len returns the number of two-bit slots in the backing slice.
 func (bm *Bytes2BitMap) Len() int {
 	return len(bm.bm.value) * 4
 }

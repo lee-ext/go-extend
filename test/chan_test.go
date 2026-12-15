@@ -34,13 +34,16 @@ func TestChanBasics(t *testing.T) {
 	if v := c.Recv(); !v.IsSome() || v.Get() != 1 {
 		t.Errorf("Recv = %v", v)
 	}
-	if v := c.TryRecv(); !v.IsSome() || v.Get() != 2 {
+	if v := c.TryRecv(); !v.IsReceived() || v.ToOpt().Get() != 2 {
 		t.Errorf("TryRecv = %v", v)
 	}
-	if v := c.TryRecv(); v.IsSome() {
+	if v := c.TryRecv(); !v.IsChanEmpty() || v.IsReceived() || v.IsDisconnected() {
 		t.Errorf("TryRecv on drained chan = %v", v)
 	}
 	c.Close()
+	if v := c.TryRecv(); !v.IsDisconnected() || v.IsReceived() || v.IsChanEmpty() {
+		t.Errorf("TryRecv on closed chan = %v", v)
+	}
 	if v := c.Recv(); v.IsSome() {
 		t.Errorf("Recv on closed chan = %v", v)
 	}

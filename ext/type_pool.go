@@ -10,6 +10,9 @@ type Pool[T any] struct {
 
 // Pool_ creates a pool that calls fn when no cached value is available.
 func Pool_[T any](fn func() T) Pool[T] {
+	if fn == nil {
+		return Pool[T]{}
+	}
 	return Pool[T]{p: sync.Pool{
 		New: func() any { return fn() },
 	}}

@@ -8,36 +8,50 @@ type Actor struct {
 }
 
 // Actor_ creates an actor with the specified queue capacity and panic handler.
-func Actor_(cap int, deferFn func(any)) Actor {
-	actor := Actor{make(chan func(), cap)}
+func Actor_(capacity int, deferFn func(any)) Actor {
+	actor := Actor{make(chan func(), capacity)}
 	go actor.receive(deferFn)
 	return actor
 }
 
 func (a Actor) receive(deferFn func(any)) {
-	defer func() {
-		r := recover()
-		if r != nil {
-			deferFn(r)
-			time.AfterFunc(time.Second, func() {
-				go a.receive(deferFn)
-			})
+	for {
+		panicked := false
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					panicked = true
+					if deferFn != nil {
+						deferFn(r)
+					}
+				}
+			}()
+			for fn := range a.ch {
+				fn()
+			}
+		}()
+		if !panicked {
+			return
 		}
-	}()
-	for fn := range a.ch {
-		fn()
+		time.Sleep(time.Second)
 	}
 }
 
-// Launch queues fn, blocking while the queue is full.
+// Launch queues fn, blocking while the queue is full. It panics if fn is nil.
 func (a Actor) Launch(fn func()) {
+	if fn == nil {
+		panic("actor: nil task")
+	}
 	a.ch <- fn
 }
 
-// ActorAwait queues fn on a and returns a promise for its result.
+// ActorAwait queues fn on a and returns a promise for its result. It panics if fn is nil.
 // If fn panics, the promise remains pending. Callers must handle task failures
 // and timeouts, for example by using CompleteAfter to provide a fallback.
 func ActorAwait[T any](a Actor, fn func() T) Promise[T] {
+	if fn == nil {
+		panic("actor: nil task")
+	}
 	p := Promise_[T]()
 	a.Launch(func() {
 		p.Complete(fn())

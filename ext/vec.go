@@ -9,7 +9,7 @@ import (
 	"sort"
 )
 
-var _VecByteArrayErr = errors.New("vec: expected a base64 string or an empty array for a byte vector")
+var _VecByteArrayErr = errors.New("vec: expected a base64 string for a byte vector")
 
 // Vec is a slice-backed vector. Copies share the backing array.
 // Concurrent use is unsafe.
@@ -23,7 +23,7 @@ func Vec_[E any](capacity int) Vec[E] {
 // VecInit allocates length elements and optionally initializes them with initFn.
 func VecInit[E any](length int, initFn ...func(int) E) Vec[E] {
 	vec := make(Vec[E], length)
-	if len(initFn) > 0 {
+	if len(initFn) > 0 && initFn[0] != nil {
 		fn := initFn[0]
 		for i := range length {
 			vec[i] = fn(i)
@@ -50,13 +50,14 @@ func (v Vec[E]) ForEach(fn func(E)) {
 	}
 }
 
-// ForEachWhile calls fn until it returns false or traversal ends.
-func (v Vec[E]) ForEachWhile(fn func(E) bool) {
+// ForEachWhile calls fn until it returns false or traversal ends, reporting whether traversal completed.
+func (v Vec[E]) ForEachWhile(fn func(E) bool) bool {
 	for _, e := range v {
 		if !fn(e) {
-			return
+			return false
 		}
 	}
+	return true
 }
 
 // Len returns the number of elements.
@@ -110,7 +111,8 @@ func (v *Vec[E]) Pop() Opt[E] {
 	}
 	index := v.Len() - 1
 	last := (*v)[index]
-	v.RemoveAt(index)
+	(*v)[index] = *new(E)
+	*v = (*v)[:index]
 	return Some(last)
 }
 
@@ -177,9 +179,10 @@ func (v Vec[E]) Reverse() {
 
 // Shuffle shuffles elements uniformly in place.
 func (v Vec[E]) Shuffle() {
-	rand.Shuffle(len(v), func(i, j int) {
+	for i := len(v) - 1; i > 0; i-- {
+		j := rand.IntN(i + 1)
 		v[i], v[j] = v[j], v[i]
-	})
+	}
 }
 
 // CompactFunc removes consecutive elements considered equal by eq.
@@ -230,12 +233,12 @@ func (v Vec[E]) MinFunc(cmp func(a, b E) int) E {
 // RevVec provides reverse traversal, indexed access, search, endpoints, and JSON for a shared vector.
 // Concurrent use is unsafe.
 type RevVec[E any] struct {
-	Vec[E]
+	vec Vec[E]
 }
 
 // ToReverse returns a reverse traversal view sharing the backing array.
 func (v Vec[E]) ToReverse() RevVec[E] {
-	return RevVec[E]{v}
+	return RevVec[E]{vec: v}
 }
 
 // Iter returns an iterator over the shared source.
@@ -247,52 +250,64 @@ func (v RevVec[E]) Iter() Iter[E] {
 func (v RevVec[E]) ForEach(fn func(E)) {
 	for i := v.Len(); i > 0; {
 		i -= 1
-		fn(v.Vec[i])
+		fn(v.vec[i])
 	}
 }
 
-// ForEachWhile calls fn until it returns false or traversal ends.
-func (v RevVec[E]) ForEachWhile(fn func(E) bool) {
+// ForEachWhile calls fn until it returns false or traversal ends, reporting whether traversal completed.
+func (v RevVec[E]) ForEachWhile(fn func(E) bool) bool {
 	for i := v.Len(); i > 0; {
 		i -= 1
-		if !fn(v.Vec[i]) {
-			break
+		if !fn(v.vec[i]) {
+			return false
 		}
 	}
+	return true
 }
 
-func (v RevVec[E]) len() int {
-	return v.Vec.Len()
+// Len returns the number of elements.
+func (v RevVec[E]) Len() int {
+	return v.vec.Len()
+}
+
+// Cap returns the storage capacity.
+func (v RevVec[E]) Cap() int {
+	return v.vec.Cap()
 }
 
 // Empty reports whether the container has no elements.
 func (v RevVec[E]) Empty() bool {
-	return v.Vec.Empty()
+	return v.vec.Empty()
 }
 
-// Get returns the indexed element, or none if out of range.
+// Get returns the indexed element in reverse view order, or none if out of range.
 func (v RevVec[E]) Get(index int) Opt[E] {
 	if index < 0 || index >= v.Len() {
 		return None[E]()
 	}
-	return v.Vec.Get(v.Len() - index - 1)
+	return v.vec.Get(v.Len() - index - 1)
 }
 
 // IndexFunc returns the first matching index in reverse view order, or -1.
 func (v RevVec[E]) IndexFunc(f func(E) bool) int {
 	length := v.Len()
 	for index := range length {
-		if f(v.Vec[length-1-index]) {
+		if f(v.vec[length-1-index]) {
 			return index
 		}
 	}
 	return -1
 }
 
+// ContainsFunc reports whether any element matches f.
+func (v RevVec[E]) ContainsFunc(f func(E) bool) bool {
+	return v.vec.ContainsFunc(f)
+}
+
 // IsSortedFunc reports whether the reverse view is sorted according to cmp.
 func (v RevVec[E]) IsSortedFunc(cmp func(a, b E) int) bool {
 	for i := v.Len() - 1; i > 0; i-- {
-		if cmp(v.Vec[i], v.Vec[i-1]) > 0 {
+		if cmp(v.vec[i], v.vec[i-1]) > 0 {
 			return false
 		}
 	}
@@ -304,26 +319,31 @@ func (v RevVec[E]) IsSortedFunc(cmp func(a, b E) int) bool {
 func (v RevVec[E]) BinarySearchFunc(target E, cmp func(a, b E) int) (int, bool) {
 	length := v.Len()
 	index := sort.Search(length, func(i int) bool {
-		return cmp(v.Vec[length-1-i], target) >= 0
+		return cmp(v.vec[length-1-i], target) >= 0
 	})
-	return index, index < length && cmp(v.Vec[length-1-index], target) == 0
+	return index, index < length && cmp(v.vec[length-1-index], target) == 0
 }
 
 // First returns the first element in reverse order, or none if empty.
 func (v RevVec[E]) First() Opt[E] {
-	return v.Vec.Last()
+	return v.vec.Last()
 }
 
 // Last returns the last element in reverse order, or none if empty.
 func (v RevVec[E]) Last() Opt[E] {
-	return v.Vec.First()
+	return v.vec.First()
+}
+
+// ToVec returns a new vector containing the elements in reverse view order; element copies are shallow.
+func (v RevVec[E]) ToVec() Vec[E] {
+	reversed := v.vec.Clone()
+	reversed.Reverse()
+	return reversed
 }
 
 // MarshalJSON encodes the elements in reverse order.
 func (v RevVec[E]) MarshalJSON() ([]byte, error) {
-	reversed := v.Vec.Clone()
-	reversed.Reverse()
-	return reversed.MarshalJSON()
+	return v.ToVec().MarshalJSON()
 }
 
 // UnmarshalJSON reads elements in view order and replaces the backing vector.
@@ -336,19 +356,19 @@ func (v *RevVec[E]) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	values.Reverse()
-	v.Vec = values
+	v.vec = values
 	return nil
 }
 
 // IdxVec traverses a shared vector as index-value pairs.
 // Concurrent use is unsafe.
 type IdxVec[E any] struct {
-	Vec[E]
+	vec Vec[E]
 }
 
 // ToIndexed returns an indexed traversal view sharing the backing array.
 func (v Vec[E]) ToIndexed() IdxVec[E] {
-	return IdxVec[E]{v}
+	return IdxVec[E]{vec: v}
 }
 
 // Iter returns an iterator over the shared source.
@@ -358,27 +378,34 @@ func (v IdxVec[E]) Iter() Iter[KV[int, E]] {
 
 // ForEach calls fn for each element.
 func (v IdxVec[E]) ForEach(fn func(KV[int, E])) {
-	for i, e := range v.Vec {
+	for i, e := range v.vec {
 		fn(KV_(i, e))
 	}
 }
 
-// ForEachWhile calls fn until it returns false or traversal ends.
-func (v IdxVec[E]) ForEachWhile(fn func(KV[int, E]) bool) {
-	for i, e := range v.Vec {
+// ForEachWhile calls fn until it returns false or traversal ends, reporting whether traversal completed.
+func (v IdxVec[E]) ForEachWhile(fn func(KV[int, E]) bool) bool {
+	for i, e := range v.vec {
 		if !fn(KV_(i, e)) {
-			return
+			return false
 		}
 	}
+	return true
 }
 
-func (v IdxVec[E]) len() int {
-	return v.Vec.Len()
+// Len returns the number of elements.
+func (v IdxVec[E]) Len() int {
+	return v.vec.Len()
+}
+
+// Cap returns the storage capacity.
+func (v IdxVec[E]) Cap() int {
+	return v.vec.Cap()
 }
 
 // Empty reports whether the container has no elements.
 func (v IdxVec[E]) Empty() bool {
-	return v.Vec.Empty()
+	return v.vec.Empty()
 }
 
 // MarshalJSON encodes nil vectors as empty slices and byte vectors as base64 strings.
@@ -389,20 +416,15 @@ func (v Vec[E]) MarshalJSON() ([]byte, error) {
 	return json.Marshal([]E(v))
 }
 
-// UnmarshalJSON decodes a slice. Byte vectors accept base64 strings and legacy
-// empty arrays, which decode to nil.
+// UnmarshalJSON decodes a slice, using base64 strings for byte vectors.
 func (v *Vec[E]) UnmarshalJSON(data []byte) error {
 	if v == nil {
 		return _UnmarshalJSONNilPtrErr
 	}
 	if _, isByteVector := any(v).(*Vec[byte]); isByteVector {
-		data = bytes.Trim(data, " \t\r\n")
-		if len(data) > 0 && data[0] == '[' {
-			if !bytes.Equal(bytes.TrimLeft(data[1:], " \t\r\n"), []byte("]")) {
-				return _VecByteArrayErr
-			}
-			*v = nil
-			return nil
+		trimmed := bytes.TrimLeft(data, " \t\r\n")
+		if len(trimmed) > 0 && trimmed[0] == '[' {
+			return _VecByteArrayErr
 		}
 	}
 	return json.Unmarshal(data, (*[]E)(v))

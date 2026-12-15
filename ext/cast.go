@@ -3,10 +3,14 @@ package ext
 import "unsafe"
 
 // UnsafeCast reinterprets a value as another type of the same size.
-// Callers must ensure compatible alignment, memory layout, and pointer semantics.
+// Callers must ensure compatible memory layout and pointer semantics.
+// It panics if source and destination sizes differ or if R requires stricter alignment than T.
 func UnsafeCast[R, T any](t T) (r R) {
 	if unsafe.Sizeof(r) != unsafe.Sizeof(t) {
 		panic("UnsafeCast: source and destination sizes differ")
+	}
+	if unsafe.Alignof(r) > unsafe.Alignof(t) {
+		panic("UnsafeCast: destination alignment exceeds source alignment")
 	}
 	r = *(*R)(unsafe.Pointer(&t))
 	return
