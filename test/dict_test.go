@@ -87,6 +87,9 @@ func TestDictViews(t *testing.T) {
 	if got := d.Iter().Collect(Dict_[string, int]); !maps.Equal(got, d) {
 		t.Errorf("Iter collect = %v", got)
 	}
+	if raw := d.D(); raw["a"] != 1 || raw["b"] != 2 {
+		t.Errorf("Dict.D = %v", raw)
+	}
 	d.Clear()
 	if !d.Empty() {
 		t.Errorf("Clear = %v", d)

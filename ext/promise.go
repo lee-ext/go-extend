@@ -49,8 +49,11 @@ func (p Promise[T]) Complete(v T) bool {
 
 // CompleteAfter schedules a completion attempt after d; only the winner runs fn.
 // The result is published after fn returns normally. Stopping the timer does not complete the
-// promise. It panics if fn is nil.
+// promise. It panics if p is uninitialized or fn is nil.
 func (p Promise[T]) CompleteAfter(d time.Duration, fn func() T) *time.Timer {
+	if p._PromisePin == nil {
+		panic("promise: uninitialized promise")
+	}
 	if fn == nil {
 		panic("promise: nil completion function")
 	}

@@ -200,12 +200,12 @@ func (d Deque[E]) ToVec() Vec[E] {
 	if d.Empty() {
 		return Vec[E]{}
 	}
-	data := Vec_[E](d.Len())
+	data := make(Vec[E], d.Len())
 	if d.head > d.tail {
-		data.Appends(d.data[d.head:]...)
-		data.Appends(d.data[:d.tail+1]...)
+		n := copy(data, d.data[d.head:])
+		copy(data[n:], d.data[:d.tail+1])
 	} else {
-		data.Appends(d.data[d.head : d.tail+1]...)
+		copy(data, d.data[d.head:d.tail+1])
 	}
 	return data
 }
@@ -330,7 +330,7 @@ func (d Deque[E]) MarshalJSONTo(enc *jsontext.Encoder) error {
 	if err := enc.WriteToken(jsontext.BeginArray); err != nil {
 		return err
 	}
-	if d._DequePin != nil && !d.Empty() {
+	if !d.Empty() {
 		if d.head > d.tail {
 			for _, e := range d.data[d.head:] {
 				if err := json.MarshalEncode(enc, e); err != nil {
@@ -355,6 +355,9 @@ func (d Deque[E]) MarshalJSONTo(enc *jsontext.Encoder) error {
 
 // UnmarshalJSONFrom decodes a JSON array or null into the receiver.
 func (d *Deque[E]) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	if d == nil {
+		return _UnmarshalJSONNilPtrErr
+	}
 	switch dec.PeekKind() {
 	case jsontext.KindNull:
 		if _, err := dec.ReadToken(); err != nil {

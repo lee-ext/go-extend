@@ -1,8 +1,10 @@
 package test
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"slices"
+	"strings"
 	"testing"
 
 	. "github.com/lee-ext/go-extend/ext"
@@ -227,6 +229,9 @@ func TestDequeJSONOptionsAndBytes(t *testing.T) {
 	prev := DequeOf(9)
 	if err := json.Unmarshal([]byte(`{"a":1}`), &prev); err == nil || !slices.Equal(prev.ToVec(), VecOf(9)) {
 		t.Errorf("Unmarshal(object) should fail and keep prev, got %v, %v", prev.ToVec(), err)
+	}
+	if err := (*Deque[int])(nil).UnmarshalJSONFrom(jsontext.NewDecoder(strings.NewReader(`[]`))); err == nil {
+		t.Error("nil Deque UnmarshalJSONFrom should error")
 	}
 }
 

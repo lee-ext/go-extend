@@ -15,31 +15,43 @@ func Actor_(capacity int, deferFn func(any)) Actor {
 }
 
 func (a Actor) receive(deferFn func(any)) {
-	defer func() {
-		r := recover()
-		if r != nil {
-			time.AfterFunc(time.Second, func() {
-				a.receive(deferFn)
-			})
-			if deferFn != nil {
-				deferFn(r)
+	for {
+		panicked := false
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					panicked = true
+					if deferFn != nil {
+						deferFn(r)
+					}
+				}
+			}()
+			for fn := range a.ch {
+				fn()
 			}
+		}()
+		if !panicked {
+			return
 		}
-	}()
-	for fn := range a.ch {
-		fn()
+		time.Sleep(time.Second)
 	}
 }
 
-// Launch queues fn, blocking while the queue is full.
+// Launch queues fn, blocking while the queue is full. It panics if fn is nil.
 func (a Actor) Launch(fn func()) {
+	if fn == nil {
+		panic("actor: nil task")
+	}
 	a.ch <- fn
 }
 
-// Await queues fn and returns a promise for its result.
+// Await queues fn and returns a promise for its result. It panics if fn is nil.
 // If fn panics, the promise remains pending. Callers must handle task failures
 // and timeouts, for example by using CompleteAfter to provide a fallback.
 func (a Actor) Await[T any](fn func() T) Promise[T] {
+	if fn == nil {
+		panic("actor: nil task")
+	}
 	p := Promise_[T]()
 	a.ch <- func() {
 		p.Complete(fn())

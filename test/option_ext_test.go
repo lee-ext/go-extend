@@ -132,6 +132,46 @@ func TestNzOpt(t *testing.T) {
 	if !panics(func() { none.Get() }) {
 		t.Error("NzOpt None.Get should panic")
 	}
+	if some.Get_() != 3 || none.Get_() != 0 {
+		t.Errorf("NzOpt.Get_ = %d / %d", some.Get_(), none.Get_())
+	}
+	if taken := some.Take(); taken.Get() != 3 || !some.IsNone() {
+		t.Errorf("NzOpt.Take = %v, rest=%v", taken, some)
+	}
+	some = NzOpt_(7)
+	some.Clear()
+	if !some.IsNone() || !some.IsZero() {
+		t.Error("NzOpt.Clear should leave zero/none")
+	}
+	if negZero := NzOpt_(math.Copysign(0, -1)); !negZero.IsNone() || !negZero.IsZero() {
+		t.Error("NzOpt(-0.0) should report IsNone and IsZero")
+	}
+	if b, err := json.Marshal(NzOpt_(42)); err != nil || string(b) != "42" {
+		t.Errorf("NzOpt Marshal = %s, %v", b, err)
+	}
+	if b, err := json.Marshal(NzOpt_(0)); err != nil || string(b) != "null" {
+		t.Errorf("NzOpt Marshal none = %s, %v", b, err)
+	}
+	if b, err := json.Marshal(NzOpt_(42), json.StringifyNumbers(true)); err != nil || string(b) != `"42"` {
+		t.Errorf("NzOpt Marshal StringifyNumbers = %s, %v", b, err)
+	}
+	var nzGot NzOpt[int]
+	if err := json.Unmarshal([]byte(`"19"`), &nzGot, json.StringifyNumbers(true)); err != nil || nzGot.Get() != 19 {
+		t.Errorf("NzOpt Unmarshal StringifyNumbers = %v, %v", nzGot, err)
+	}
+	if err := json.Unmarshal([]byte(`null`), &nzGot); err != nil || !nzGot.IsNone() {
+		t.Errorf("NzOpt Unmarshal null = %v, %v", nzGot, err)
+	}
+	if err := (*NzOpt[int])(nil).UnmarshalJSONFrom(jsontext.NewDecoder(strings.NewReader(`1`))); err == nil {
+		t.Error("nil NzOpt UnmarshalJSONFrom should error")
+	}
+	type nzPayload struct {
+		A NzOpt[float64] `json:"a,omitzero"`
+		B NzOpt[float64] `json:"b,omitzero"`
+	}
+	if b, err := json.Marshal(nzPayload{A: NzOpt_(math.Copysign(0, -1)), B: NzOpt_(1.5)}); err != nil || string(b) != `{"b":1.5}` {
+		t.Errorf("NzOpt omitzero = %s, %v", b, err)
+	}
 }
 
 func TestOptU(t *testing.T) {
@@ -432,19 +472,31 @@ func TestCompactOptSymmetryAndCustomTypes(t *testing.T) {
 	type myF float64
 
 	u := OptU_[myU](10, true)
+	if u.IsZero() {
+		t.Fatal("OptU some must not be IsZero")
+	}
 	if v, ok := u.D(); !ok || v != 10 || u.ToOpt().Get() != 10 {
 		t.Fatalf("OptU custom D/ToOpt = %v, %v", v, ok)
 	}
 	u.Clear()
+	if !u.IsZero() {
+		t.Fatal("OptU cleared must be IsZero")
+	}
 	if v, ok := u.D(); ok || v != 0 || u.ToOpt().IsSome() {
 		t.Fatalf("OptU Clear = %v, %v", v, ok)
 	}
 
 	i := OptI_[myI](-5, true)
+	if i.IsZero() {
+		t.Fatal("OptI some must not be IsZero")
+	}
 	if v, ok := i.D(); !ok || v != -5 || i.ToOpt().Get() != -5 {
 		t.Fatalf("OptI custom D/ToOpt = %v, %v", v, ok)
 	}
 	i.Clear()
+	if !i.IsZero() {
+		t.Fatal("OptI cleared must be IsZero")
+	}
 	if v, ok := i.D(); ok || v != 0 || i.ToOpt().IsSome() {
 		t.Fatalf("OptI Clear = %v, %v", v, ok)
 	}

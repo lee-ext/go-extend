@@ -2,7 +2,6 @@ package ext
 
 import (
 	. "cmp"
-	"encoding/json/jsontext"
 	"slices"
 )
 
@@ -106,7 +105,8 @@ func (v *CmpVec[E]) Pop() Opt[E] {
 	}
 	index := v.Len() - 1
 	last := (*v)[index]
-	v.RemoveAt(index)
+	(*v)[index] = *new(E)
+	*v = (*v)[:index]
 	return Some(last)
 }
 
@@ -269,11 +269,6 @@ func (v CmpVec[E]) ToReverse() RevVec[E] {
 // ToIndexed returns an indexed traversal view sharing the backing array.
 func (v CmpVec[E]) ToIndexed() IdxVec[E] {
 	return IdxVec[E]{vec: Vec[E](v)}
-}
-
-// UnmarshalJSONFrom uses the slice decoder with support for legacy empty byte arrays.
-func (v *CmpVec[E]) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
-	return (*Vec[E])(v).UnmarshalJSONFrom(dec)
 }
 
 // D returns the shared mutable slice; it remains shared until either side reallocates.

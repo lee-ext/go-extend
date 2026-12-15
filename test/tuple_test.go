@@ -40,6 +40,24 @@ func TestTupleString(t *testing.T) {
 	if s := T3_(1, 2, 3).String(); s != "(1,2,3)" {
 		t.Errorf("T3.String = %q", s)
 	}
+	if s := T4_(1, 2, 3, 4).String(); s != "(1,2,3,4)" {
+		t.Errorf("T4.String = %q", s)
+	}
+	if s := T5_(1, 2, 3, 4, 5).String(); s != "(1,2,3,4,5)" {
+		t.Errorf("T5.String = %q", s)
+	}
+	if s := T6_(1, 2, 3, 4, 5, 6).String(); s != "(1,2,3,4,5,6)" {
+		t.Errorf("T6.String = %q", s)
+	}
+	if s := T7_(1, 2, 3, 4, 5, 6, 7).String(); s != "(1,2,3,4,5,6,7)" {
+		t.Errorf("T7.String = %q", s)
+	}
+	if s := T8_(1, 2, 3, 4, 5, 6, 7, 8).String(); s != "(1,2,3,4,5,6,7,8)" {
+		t.Errorf("T8.String = %q", s)
+	}
+	if s := T9_(1, 2, 3, 4, 5, 6, 7, 8, 9).String(); s != "(1,2,3,4,5,6,7,8,9)" {
+		t.Errorf("T9.String = %q", s)
+	}
 }
 
 func TestTupleFields(t *testing.T) {

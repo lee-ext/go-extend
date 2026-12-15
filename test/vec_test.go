@@ -208,6 +208,15 @@ func TestVecViews(t *testing.T) {
 	if v.ToIndexed().Len() != 3 || v.ToIndexed().Empty() {
 		t.Error("bad IdxVec meta")
 	}
+	if !slices.Equal(v.ToReverse().Iter().Collect(Vec_[int]), VecOf(3, 2, 1)) {
+		t.Error("RevVec.Iter mismatch")
+	}
+	if !slices.Equal(v.ToIndexed().Iter().Collect(Vec_[KV[int, int]]), VecOf(KV_(0, 1), KV_(1, 2), KV_(2, 3))) {
+		t.Error("IdxVec.Iter mismatch")
+	}
+	if !slices.Equal(v.D(), []int{1, 2, 3}) {
+		t.Error("Vec.D mismatch")
+	}
 }
 
 func TestRevVecEndpointsAndJSON(t *testing.T) {
@@ -362,18 +371,22 @@ func checkByteVectorJSON[V ~[]byte](t *testing.T, value V, want string) {
 	}
 }
 
-func TestByteVectorsReadLegacyEmptyArray(t *testing.T) {
-	vec := VecOf[byte](1)
-	if err := json.Unmarshal([]byte("[ ]"), &vec); err != nil || vec != nil {
-		t.Errorf("legacy Vec = %#v, %v, want nil", vec, err)
+func TestByteVectorsNativeJSONv2(t *testing.T) {
+	if b, err := json.Marshal(Vec[byte](nil), json.FormatNilSliceAsNull(true)); err != nil || string(b) != "null" {
+		t.Errorf("Vec[byte] nil FormatNilSliceAsNull = %s, %v", b, err)
 	}
-	cmpVec := CmpVecOf[byte](1)
-	if err := json.Unmarshal([]byte("[]"), &cmpVec); err != nil || cmpVec != nil {
-		t.Errorf("legacy CmpVec = %#v, %v, want nil", cmpVec, err)
+	if b, err := json.Marshal(CmpVec[byte](nil), json.FormatNilSliceAsNull(true)); err != nil || string(b) != "null" {
+		t.Errorf("CmpVec[byte] nil FormatNilSliceAsNull = %s, %v", b, err)
 	}
-	vec = VecOf[byte](1)
-	if err := json.Unmarshal([]byte("[2]"), &vec); err == nil || !slices.Equal(vec, []byte{1}) {
-		t.Errorf("nonempty array decode = %#v, %v, want original value and an error", vec, err)
+	for _, raw := range []string{"[]", "[2]"} {
+		vec := VecOf[byte](1)
+		if err := json.Unmarshal([]byte(raw), &vec); err == nil || !slices.Equal(vec, []byte{1}) {
+			t.Errorf("Vec[byte] Unmarshal(%s) = %#v, %v, want error and original value", raw, vec, err)
+		}
+		cmpVec := CmpVecOf[byte](1)
+		if err := json.Unmarshal([]byte(raw), &cmpVec); err == nil || !slices.Equal(cmpVec, []byte{1}) {
+			t.Errorf("CmpVec[byte] Unmarshal(%s) = %#v, %v, want error and original value", raw, cmpVec, err)
+		}
 	}
 }
 
@@ -456,6 +469,11 @@ func TestCmpVec(t *testing.T) {
 	if c := CmpVec_[int](4); c.Len() != 0 || c.Cap() != 4 {
 		t.Errorf("CmpVec_ len=%d cap=%d", c.Len(), c.Cap())
 	}
+	stableCmp := CmpVecOf(3, 1, 2)
+	stableCmp.SortStableFunc(cmp.Compare[int])
+	if !slices.Equal(stableCmp.D(), []int{1, 2, 3}) {
+		t.Errorf("CmpVec SortStableFunc/D = %v", stableCmp)
+	}
 }
 
 func TestVecMulti(t *testing.T) {
@@ -496,6 +514,9 @@ func TestVecMulti(t *testing.T) {
 	m3.ForEachWhile(func(T3[int, string, float64]) bool { k++; return k < 1 })
 	if k != 1 {
 		t.Errorf("VecM3.ForEachWhile k = %d", k)
+	}
+	if got := m3.Iter().Collect(Vec_[T3[int, string, float64]]); len(got) != 2 {
+		t.Errorf("VecM3.Iter collect = %v", got)
 	}
 	if VecM2_(Vec[int]{}, VecOf("a")).Empty() != true {
 		t.Error("empty VecM2 should be Empty")

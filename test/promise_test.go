@@ -90,9 +90,13 @@ func TestPromiseCompleteAfter(t *testing.T) {
 	if !p.Completed() {
 		t.Error("should be completed")
 	}
-	// nil fn must panic immediately
+	// nil fn and uninitialized Promise must panic immediately
 	if !panics(func() { Promise_[int]().CompleteAfter(time.Second, nil) }) {
 		t.Error("CompleteAfter(nil) should panic")
+	}
+	var uninit Promise[int]
+	if !panics(func() { uninit.CompleteAfter(time.Second, func() int { return 1 }) }) {
+		t.Error("uninitialized Promise.CompleteAfter should panic")
 	}
 	// late CompleteAfter on an already completed promise is a no-op
 	q := Promise_[int]()
@@ -212,9 +216,15 @@ func TestLaunch(t *testing.T) {
 	if panics(func() { DeferFn_(typedNilErr) }) {
 		t.Error("DeferFn_ panicked on typed-nil error")
 	}
-	// Actor with nil deferFn recovers and restarts.
+	// Actor with nil deferFn recovers and restarts; nil tasks panic synchronously.
 	a := Actor_(4, nil)
 	defer a.Close()
+	if !panics(func() { a.Launch(nil) }) {
+		t.Error("Actor.Launch(nil) should panic")
+	}
+	if !panics(func() { a.Await[int](nil) }) {
+		t.Error("Actor.Await(nil) should panic")
+	}
 	a.Launch(func() { panic("nil defer actor") })
 	if got := a.Await(func() int { return 7 }).Await(); got != 7 {
 		t.Errorf("Actor(nil deferFn) after panic = %d, want 7", got)

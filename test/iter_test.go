@@ -348,6 +348,13 @@ func TestZeroValueIterAndFlattenErrorMessage(t *testing.T) {
 	if got := zeroGroups.Flatten[Vec[int]]().Collect(Vec_[int]); len(got) != 0 {
 		t.Fatalf("zero Iter[Vec[int]].Flatten = %v", got)
 	}
+	// Inconsistent interface target must panic for both zero-value and non-nil empty iterators.
+	if !panics(func() { zeroGroups.Flatten[Iterator[int]]() }) {
+		t.Error("zero Iter[Vec[int]].Flatten[Iterator[int]] should panic consistently")
+	}
+	if !panics(func() { Vec[Vec[int]]{}.Iter().Flatten[Iterator[int]]() }) {
+		t.Error("empty Vec[Vec[int]].Iter().Flatten[Iterator[int]] should panic")
+	}
 
 	// Flatten panic message must report real type names, even for interface targets.
 	func() {

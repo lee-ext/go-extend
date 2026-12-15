@@ -169,6 +169,11 @@ func (o NzOpt[T]) IsNone() bool {
 	return o.v == *new(T)
 }
 
+// IsZero reports whether the option is none, for encoding/json/v2 omitzero.
+func (o NzOpt[T]) IsZero() bool {
+	return o.IsNone()
+}
+
 // ToVec returns a single-element vector when present, or an empty vector when none.
 func (o NzOpt[T]) ToVec() Vec[T] {
 	if o.IsSome() {
@@ -193,6 +198,11 @@ func (o NzOpt[T]) Get() T {
 	panic(_OptIsNoneErr)
 }
 
+// Get_ returns the value, or the zero value if absent.
+func (o NzOpt[T]) Get_() T {
+	return o.v
+}
+
 // GetOr returns the value, or t if absent.
 func (o NzOpt[T]) GetOr(t T) T {
 	if o.IsSome() {
@@ -207,6 +217,46 @@ func (o NzOpt[T]) GetElse(fn func() T) T {
 		return o.v
 	}
 	return fn()
+}
+
+// Clear resets the option to none.
+func (o *NzOpt[T]) Clear() {
+	*o = NzOpt[T]{}
+}
+
+// Take returns the current option and resets it to none.
+func (o *NzOpt[T]) Take() NzOpt[T] {
+	prev := *o
+	*o = NzOpt[T]{}
+	return prev
+}
+
+// MarshalJSONTo encodes the value as JSON, or null if none.
+func (o NzOpt[T]) MarshalJSONTo(enc *jsontext.Encoder) error {
+	if o.IsSome() {
+		return json.MarshalEncode(enc, o.v)
+	}
+	return enc.WriteToken(jsontext.Null)
+}
+
+// UnmarshalJSONFrom decodes a JSON value, or null into none.
+func (o *NzOpt[T]) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	if o == nil {
+		return _UnmarshalJSONNilPtrErr
+	}
+	if dec.PeekKind() == jsontext.KindNull {
+		if _, err := dec.ReadToken(); err != nil {
+			return err
+		}
+		*o = NzOpt[T]{}
+		return nil
+	}
+	var value T
+	if err := json.UnmarshalDecode(dec, &value); err != nil {
+		return err
+	}
+	*o = NzOpt[T]{value}
+	return nil
 }
 
 // String returns a textual representation.

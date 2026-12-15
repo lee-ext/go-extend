@@ -54,6 +54,11 @@ func (o OptU[T]) IsNone() bool {
 	return !o.IsSome()
 }
 
+// IsZero reports whether the option is none, for encoding/json/v2 omitzero.
+func (o OptU[T]) IsZero() bool {
+	return o.IsNone()
+}
+
 // Clear resets the option to none.
 func (o *OptU[T]) Clear() {
 	*o = OptU[T]{}
@@ -178,6 +183,11 @@ func (o OptI[T]) IsSome() bool {
 // IsNone reports whether the value is none.
 func (o OptI[T]) IsNone() bool {
 	return !o.IsSome()
+}
+
+// IsZero reports whether the option is none, for encoding/json/v2 omitzero.
+func (o OptI[T]) IsZero() bool {
+	return o.IsNone()
 }
 
 // Clear resets the option to none.

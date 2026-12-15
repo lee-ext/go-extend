@@ -1,9 +1,11 @@
 package test
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	. "github.com/lee-ext/go-extend/ext"
@@ -190,5 +192,8 @@ func TestSetJSON(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(`null`), &sb2); err != nil || !sb2.Empty() {
 		t.Errorf("Unmarshal(Set, null) = %v, %v", sb2, err)
+	}
+	if err := (*Set[int])(nil).UnmarshalJSONFrom(jsontext.NewDecoder(strings.NewReader(`[]`))); err == nil {
+		t.Error("nil Set UnmarshalJSONFrom should error")
 	}
 }

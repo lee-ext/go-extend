@@ -191,6 +191,9 @@ func (s Set[E]) MarshalJSONTo(enc *jsontext.Encoder) error {
 
 // UnmarshalJSONFrom decodes a JSON array or null into the receiver.
 func (s *Set[E]) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	if s == nil {
+		return _UnmarshalJSONNilPtrErr
+	}
 	switch dec.PeekKind() {
 	case jsontext.KindNull:
 		if _, err := dec.ReadToken(); err != nil {

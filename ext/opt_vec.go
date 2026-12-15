@@ -5,12 +5,14 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"math/bits"
 	"slices"
 )
 
 var _OptVecIndexErr = errors.New("optvec: index out of range")
 
 // OptVec stores optional elements using a slice and a presence bitmap.
+// Copies share backing storage until reallocation.
 // Concurrent use is unsafe.
 type OptVec[E any] struct {
 	opt BytesBitMap
@@ -105,7 +107,20 @@ func (v OptVec[E]) Empty() bool {
 
 // Count returns the number of present elements.
 func (v OptVec[E]) Count() int {
-	return v.opt.Count()
+	length := len(v.es)
+	if length == 0 || len(v.opt.value) == 0 {
+		return 0
+	}
+	fullBytes := min(length/8, len(v.opt.value))
+	count := 0
+	for _, b := range v.opt.value[:fullBytes] {
+		count += bits.OnesCount8(b)
+	}
+	if rem := length % 8; rem > 0 && fullBytes < len(v.opt.value) {
+		mask := byte((1 << rem) - 1)
+		count += bits.OnesCount8(v.opt.value[fullBytes] & mask)
+	}
+	return count
 }
 
 // IsSome reports whether the indexed slot is present.
@@ -187,6 +202,10 @@ func (v *OptVec[E]) Appends(elements ...Opt[E]) {
 		return
 	}
 	v.es = slices.Grow(v.es, len(elements))
+	neededBytes := (len(v.es) + len(elements) + 7) / 8
+	if growBytes := neededBytes - len(v.opt.value); growBytes > 0 {
+		v.opt.value = slices.Grow(v.opt.value, growBytes)
+	}
 	for _, element := range elements {
 		v.Append(element)
 	}
@@ -211,6 +230,9 @@ func (v *OptVec[E]) Pop() Opt[E] {
 	}
 	v.es[last] = *new(E)
 	v.es = v.es[:last]
+	if needed := (last + 7) / 8; len(v.opt.value) > needed {
+		v.opt.value = v.opt.value[:needed]
+	}
 	return res
 }
 
@@ -262,6 +284,9 @@ func (v OptVec[E]) MarshalJSONTo(enc *jsontext.Encoder) error {
 
 // UnmarshalJSONFrom decodes a JSON array or null into the receiver.
 func (v *OptVec[E]) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	if v == nil {
+		return _UnmarshalJSONNilPtrErr
+	}
 	switch dec.PeekKind() {
 	case jsontext.KindNull:
 		if _, err := dec.ReadToken(); err != nil {

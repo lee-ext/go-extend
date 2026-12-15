@@ -32,7 +32,7 @@ func (i Iter[T]) Len() int {
 	if i.ts == nil {
 		return 0
 	}
-	return i.ts.Len()
+	return max(i.ts.Len(), 0)
 }
 
 // Empty reports whether the source is known to be empty without evaluating
@@ -234,7 +234,7 @@ func (i Iter[T]) FlatMapEager[R any, RS Iterator[R]](fn func(T) RS) Iter[R] {
 	rg := Vec_[RS](i.Len())
 	i.ForEach(func(t T) {
 		rs := fn(t)
-		total += rs.Len()
+		total += max(rs.Len(), 0)
 		rg.Append(rs)
 	})
 	return Iter[R]{ts: _FlattenIter[R, RS]{tg: rg, total: total}}
@@ -246,11 +246,11 @@ func (i Iter[T]) Flatten[RS Iterator[R], R any]() Iter[R] {
 	if rg, b := any(i.ts).(Iterator[RS]); b {
 		total := 0
 		rg.ForEach(func(rs RS) {
-			total += rs.Len()
+			total += max(rs.Len(), 0)
 		})
 		return Iter[R]{ts: _FlattenIter[R, RS]{tg: rg, total: total}}
 	}
-	if i.ts == nil && reflect.TypeFor[T]().AssignableTo(reflect.TypeFor[RS]()) {
+	if i.ts == nil && reflect.TypeFor[T]() == reflect.TypeFor[RS]() {
 		return Iter[R]{}
 	}
 	panic(fmt.Errorf("Iter.Flatten: Iter[%v] element is not %v", reflect.TypeFor[T](), reflect.TypeFor[RS]()))

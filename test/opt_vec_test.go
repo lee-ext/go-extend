@@ -1,8 +1,10 @@
 package test
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"slices"
+	"strings"
 	"testing"
 
 	. "github.com/lee-ext/go-extend/ext"
@@ -74,6 +76,14 @@ func TestOptVecBasics(t *testing.T) {
 	if v.IsSome(0) || v.Count() != 0 {
 		t.Error("Append(None) after Clear must stay absent")
 	}
+
+	// Shared bitmap byte on value copy / AppendSelf must not make Count() exceed Len().
+	base := OptVec_[int](8)
+	base.Append(Some(1))
+	extended := base.AppendSelf(Some(2))
+	if base.Len() != 1 || base.Count() != 1 || extended.Len() != 2 || extended.Count() != 2 {
+		t.Fatalf("Count/Len after AppendSelf: base=(%d,%d) ext=(%d,%d)", base.Len(), base.Count(), extended.Len(), extended.Count())
+	}
 }
 
 func TestOptVecInitIterAndJSON(t *testing.T) {
@@ -128,5 +138,8 @@ func TestOptVecInitIterAndJSON(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(`{"a":1}`), &decoded); err == nil {
 		t.Error("Unmarshal(OptVec, object) should fail")
+	}
+	if err := (*OptVec[int])(nil).UnmarshalJSONFrom(jsontext.NewDecoder(strings.NewReader(`[]`))); err == nil {
+		t.Error("nil OptVec UnmarshalJSONFrom should error")
 	}
 }

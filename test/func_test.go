@@ -229,3 +229,61 @@ func TestFlattenAllocs(t *testing.T) {
 		t.Fatalf("FlatMapTo allocs: small=%.0f large=%.0f, want O(1) <= 10", smallFlatMapTo, largeFlatMapTo)
 	}
 }
+
+type negLenIter[T any] []T
+
+func (n negLenIter[T]) ForEach(fn func(T)) {
+	for _, v := range n {
+		fn(v)
+	}
+}
+
+func (n negLenIter[T]) ForEachWhile(fn func(T) bool) bool {
+	for _, v := range n {
+		if !fn(v) {
+			return false
+		}
+	}
+	return true
+}
+
+func (n negLenIter[T]) Len() int    { return -1 }
+func (n negLenIter[T]) Empty() bool { return len(n) == 0 }
+
+func TestNegativeLenHintSafe(t *testing.T) {
+	src := negLenIter[int]{1, 2, 3}
+	if got := Map(src, func(x int) int { return x * 2 }); !slices.Equal(got, VecOf(2, 4, 6)) {
+		t.Errorf("Map(negLen) = %v", got)
+	}
+	if got := IntactTo(src, Vec_[int]); !slices.Equal(got, VecOf(1, 2, 3)) {
+		t.Errorf("IntactTo(negLen) = %v", got)
+	}
+	if got := MapTo(src, func(x int) int { return x + 1 }, Vec_[int]); !slices.Equal(got, VecOf(2, 3, 4)) {
+		t.Errorf("MapTo(negLen) = %v", got)
+	}
+	if got := FlatMap(src, func(x int) negLenIter[int] { return negLenIter[int]{x} }); !slices.Equal(got, VecOf(1, 2, 3)) {
+		t.Errorf("FlatMap(negLen) = %v", got)
+	}
+	if got := FlatMapTo(src, func(x int) negLenIter[int] { return negLenIter[int]{x} }, Vec_[int]); !slices.Equal(got, VecOf(1, 2, 3)) {
+		t.Errorf("FlatMapTo(negLen) = %v", got)
+	}
+	nested := negLenIter[negLenIter[int]]{{1}, {2, 3}}
+	if got := Flatten[int](nested); !slices.Equal(got, VecOf(1, 2, 3)) {
+		t.Errorf("Flatten(negLen) = %v", got)
+	}
+	if got := FlattenTo(nested, Vec_[int]); !slices.Equal(got, VecOf(1, 2, 3)) {
+		t.Errorf("FlattenTo(negLen) = %v", got)
+	}
+	if got := ToDict(src, func(x int) int { return x }); len(got) != 3 {
+		t.Errorf("ToDict(negLen) = %v", got)
+	}
+	if got := VToDict(src, func(x int) (int, int) { return x, x * 2 }); len(got) != 3 {
+		t.Errorf("VToDict(negLen) = %v", got)
+	}
+	if got := GroupBy(src, func(x int) int { return x % 2 }); len(got) != 2 {
+		t.Errorf("GroupBy(negLen) = %v", got)
+	}
+	if got := VGroupBy(src, func(x int) (int, int) { return x % 2, x }); len(got) != 2 {
+		t.Errorf("VGroupBy(negLen) = %v", got)
+	}
+}

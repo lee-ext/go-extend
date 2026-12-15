@@ -2,7 +2,7 @@ package ext
 
 // Map transforms elements into a new vector.
 func Map[T, R any, TS Iterator[T]](ts TS, fn func(T) R) Vec[R] {
-	rs := Vec_[R](ts.Len())
+	rs := Vec_[R](max(ts.Len(), 0))
 	ts.ForEach(func(t T) {
 		rs.Append(fn(t))
 	})
@@ -13,7 +13,7 @@ func Map[T, R any, TS Iterator[T]](ts TS, fn func(T) R) Vec[R] {
 func IntactTo[T any, TS Iterator[T], RS FromIterator[T, RS]](
 	ts TS, toFn func(int) RS,
 ) RS {
-	rs := toFn(ts.Len())
+	rs := toFn(max(ts.Len(), 0))
 	ts.ForEach(func(t T) {
 		rs = rs.AppendSelf(t)
 	})
@@ -24,7 +24,7 @@ func IntactTo[T any, TS Iterator[T], RS FromIterator[T, RS]](
 func MapTo[T, R any, TS Iterator[T], RS FromIterator[R, RS]](
 	ts TS, fn func(T) R, toFn func(int) RS,
 ) RS {
-	rs := toFn(ts.Len())
+	rs := toFn(max(ts.Len(), 0))
 	ts.ForEach(func(t T) {
 		rs = rs.AppendSelf(fn(t))
 	})
@@ -39,7 +39,7 @@ func MapWhile[T, R any, TS Iterator[T]](
 	ts.ForEachWhile(func(t T) bool {
 		r, b := fn(t).D()
 		if b {
-			rs = rs.AppendSelf(r)
+			rs.Append(r)
 		}
 		return b
 	})
@@ -66,7 +66,7 @@ func MapWhileTo[T, R any, TS Iterator[T], RS FromIterator[R, RS]](
 func Flatten[T any, TS Iterator[T], TG Iterator[TS]](tg TG) Vec[T] {
 	total := 0
 	tg.ForEach(func(ts TS) {
-		total += ts.Len()
+		total += max(ts.Len(), 0)
 	})
 	rs := Vec_[T](total)
 	appendFn := rs.Append
@@ -83,7 +83,7 @@ func FlattenTo[T any, TS Iterator[T], TG Iterator[TS], FlatTS FromIterator[T, Fl
 ) FlatTS {
 	total := 0
 	tg.ForEach(func(ts TS) {
-		total += ts.Len()
+		total += max(ts.Len(), 0)
 	})
 	rs := toFn(total)
 	appendFn := func(t T) {
@@ -98,10 +98,10 @@ func FlattenTo[T any, TS Iterator[T], TG Iterator[TS], FlatTS FromIterator[T, Fl
 // FlatMap maps elements to nested iterators and collects their elements into a new vector.
 func FlatMap[T, R any, TS Iterator[T], RS Iterator[R]](ts TS, fn func(T) RS) Vec[R] {
 	total := 0
-	rg := Vec_[RS](ts.Len())
+	rg := Vec_[RS](max(ts.Len(), 0))
 	ts.ForEach(func(t T) {
 		sub := fn(t)
-		total += sub.Len()
+		total += max(sub.Len(), 0)
 		rg.Append(sub)
 	})
 	rs := Vec_[R](total)
@@ -117,10 +117,10 @@ func FlatMapTo[T, R any, TS Iterator[T], RS Iterator[R], FlatRS FromIterator[R, 
 	ts TS, fn func(T) RS, toFn func(int) FlatRS,
 ) FlatRS {
 	total := 0
-	rg := Vec_[RS](ts.Len())
+	rg := Vec_[RS](max(ts.Len(), 0))
 	ts.ForEach(func(t T) {
 		sub := fn(t)
-		total += sub.Len()
+		total += max(sub.Len(), 0)
 		rg.Append(sub)
 	})
 	rs := toFn(total)
@@ -191,7 +191,7 @@ func Reduce[T, R any, TS Iterator[T]](ts TS, seed R, fn func(R, T) R) R {
 
 // ToDict indexes elements by the keys returned by kFn.
 func ToDict[K comparable, T any, TS Iterator[T]](ts TS, kFn func(T) K) Dict[K, T] {
-	dict := Dict_[K, T](ts.Len())
+	dict := Dict_[K, T](max(ts.Len(), 0))
 	ts.ForEach(func(t T) {
 		dict[kFn(t)] = t
 	})
@@ -200,7 +200,7 @@ func ToDict[K comparable, T any, TS Iterator[T]](ts TS, kFn func(T) K) Dict[K, T
 
 // VToDict collects key-value pairs returned by kvFn into a dictionary.
 func VToDict[K comparable, V, T any, TS Iterator[T]](ts TS, kvFn func(T) (K, V)) Dict[K, V] {
-	dict := Dict_[K, V](ts.Len())
+	dict := Dict_[K, V](max(ts.Len(), 0))
 	ts.ForEach(func(t T) {
 		k, v := kvFn(t)
 		dict[k] = v

@@ -3,13 +3,10 @@ package ext
 import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"errors"
 	"math/rand/v2"
 	"slices"
 	"sort"
 )
-
-var _VecByteArrayErr = errors.New("vec: expected a base64 string or an empty array for a byte vector")
 
 // Vec is a slice-backed vector. Copies share the backing array.
 // Concurrent use is unsafe.
@@ -111,7 +108,8 @@ func (v *Vec[E]) Pop() Opt[E] {
 	}
 	index := v.Len() - 1
 	last := (*v)[index]
-	v.RemoveAt(index)
+	(*v)[index] = *new(E)
+	*v = (*v)[:index]
 	return Some(last)
 }
 
@@ -178,9 +176,10 @@ func (v Vec[E]) Reverse() {
 
 // Shuffle shuffles elements uniformly in place.
 func (v Vec[E]) Shuffle() {
-	rand.Shuffle(len(v), func(i, j int) {
+	for i := len(v) - 1; i > 0; i-- {
+		j := rand.IntN(i + 1)
 		v[i], v[j] = v[j], v[i]
-	})
+	}
 }
 
 // CompactFunc removes consecutive elements considered equal by eq.
@@ -414,26 +413,6 @@ func (v IdxVec[E]) Cap() int {
 // Empty reports whether the container has no elements.
 func (v IdxVec[E]) Empty() bool {
 	return v.vec.Empty()
-}
-
-// UnmarshalJSONFrom reads a legacy empty array as a nil byte vector.
-// Other values use the default JSON slice decoder.
-func (v *Vec[E]) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
-	if _, isByteVector := any(v).(*Vec[byte]); !isByteVector || dec.PeekKind() != jsontext.KindBeginArray {
-		return errors.ErrUnsupported
-	}
-	if _, err := dec.ReadToken(); err != nil {
-		return err
-	}
-	end, err := dec.ReadToken()
-	if err != nil {
-		return err
-	}
-	if end.Kind() != jsontext.KindEndArray {
-		return _VecByteArrayErr
-	}
-	*v = nil
-	return nil
 }
 
 // D returns the shared mutable slice; it remains shared until either side reallocates.
