@@ -745,4 +745,43 @@ func TestVecAndCmpVecExtended(t *testing.T) {
 	if !cv.Equal(CmpVecOf(4, 3)) {
 		t.Errorf("CmpVec.DeleteFunc = %v", cv)
 	}
+
+	// Ordered-specific additions: SortDesc/IsSortedDesc, Unique, Remove/DeleteAll, MinOpt/MaxOpt/MinMax, ToVec/ToSet
+	var emptyCV CmpVec[int]
+	if emptyCV.MinOpt().IsSome() || emptyCV.MaxOpt().IsSome() || emptyCV.MinMax().IsSome() {
+		t.Error("empty CmpVec MinOpt/MaxOpt/MinMax should be None")
+	}
+	emptyCV.Unique()
+	if !emptyCV.Empty() {
+		t.Error("empty Unique should stay empty")
+	}
+
+	ord := CmpVecOf(3, 1, 2, 1, 3, 4, 2)
+	if !ord.ToSet().Equal(SetOf(1, 2, 3, 4)) {
+		t.Errorf("ToSet = %v", ord.ToSet())
+	}
+	if !slices.Equal(ord.ToVec(), VecOf(3, 1, 2, 1, 3, 4, 2)) {
+		t.Errorf("ToVec = %v", ord.ToVec())
+	}
+	if ord.MinOpt().Get() != 1 || ord.MaxOpt().Get() != 4 || ord.MinMax().Get() != T2_(1, 4) {
+		t.Errorf("MinOpt/MaxOpt/MinMax = %v/%v/%v", ord.MinOpt(), ord.MaxOpt(), ord.MinMax())
+	}
+	if !ord.Remove(1) || !ord.Equal(CmpVecOf(3, 2, 1, 3, 4, 2)) || ord.Remove(99) {
+		t.Errorf("Remove = %v", ord)
+	}
+	ord.DeleteAll(2)
+	if !ord.Equal(CmpVecOf(3, 1, 3, 4)) {
+		t.Errorf("DeleteAll = %v", ord)
+	}
+	ord.Unique()
+	if !ord.Equal(CmpVecOf(3, 1, 4)) {
+		t.Errorf("Unique = %v", ord)
+	}
+	if ord.IsSortedDesc() {
+		t.Error("unsorted should not be IsSortedDesc")
+	}
+	ord.SortDesc()
+	if !ord.IsSortedDesc() || !ord.Equal(CmpVecOf(4, 3, 1)) {
+		t.Errorf("SortDesc = %v", ord)
+	}
 }
