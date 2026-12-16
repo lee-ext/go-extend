@@ -1,16 +1,24 @@
 package ext
 
-import "unsafe"
+import (
+	"errors"
+	"unsafe"
+)
+
+var (
+	_UnsafeCastSizeErr  = errors.New("UnsafeCast: source and destination sizes differ")
+	_UnsafeCastAlignErr = errors.New("UnsafeCast: destination alignment exceeds source alignment")
+)
 
 // UnsafeCast reinterprets a value as another type of the same size.
 // Callers must ensure compatible memory layout and pointer semantics.
 // It panics if source and destination sizes differ or if R requires stricter alignment than T.
 func UnsafeCast[R, T any](t T) (r R) {
 	if unsafe.Sizeof(r) != unsafe.Sizeof(t) {
-		panic("UnsafeCast: source and destination sizes differ")
+		panic(_UnsafeCastSizeErr)
 	}
 	if unsafe.Alignof(r) > unsafe.Alignof(t) {
-		panic("UnsafeCast: destination alignment exceeds source alignment")
+		panic(_UnsafeCastAlignErr)
 	}
 	r = *(*R)(unsafe.Pointer(&t))
 	return
