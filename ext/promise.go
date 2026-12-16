@@ -1,9 +1,15 @@
 package ext
 
 import (
+	"errors"
 	"sync"
 	"sync/atomic"
 	"time"
+)
+
+var (
+	_PromiseUninitErr  = errors.New("promise: uninitialized promise")
+	_PromiseNilFuncErr = errors.New("promise: nil completion function")
 )
 
 const (
@@ -52,10 +58,10 @@ func (p Promise[T]) Complete(v T) bool {
 // promise. It panics if p is uninitialized or fn is nil.
 func (p Promise[T]) CompleteAfter(d time.Duration, fn func() T) *time.Timer {
 	if p._PromisePin == nil {
-		panic("promise: uninitialized promise")
+		panic(_PromiseUninitErr)
 	}
 	if fn == nil {
-		panic("promise: nil completion function")
+		panic(_PromiseNilFuncErr)
 	}
 	return time.AfterFunc(d, func() {
 		if p.status.CompareAndSwap(

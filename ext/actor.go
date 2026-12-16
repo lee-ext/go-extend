@@ -1,6 +1,11 @@
 package ext
 
-import "time"
+import (
+	"errors"
+	"time"
+)
+
+var _ActorNilTaskErr = errors.New("actor: nil task")
 
 // Actor runs queued functions serially and restarts after a recovered task panic.
 type Actor struct {
@@ -40,7 +45,7 @@ func (a Actor) receive(deferFn func(any)) {
 // Launch queues fn, blocking while the queue is full. It panics if fn is nil.
 func (a Actor) Launch(fn func()) {
 	if fn == nil {
-		panic("actor: nil task")
+		panic(_ActorNilTaskErr)
 	}
 	a.ch <- fn
 }
@@ -50,7 +55,7 @@ func (a Actor) Launch(fn func()) {
 // and timeouts, for example by using CompleteAfter to provide a fallback.
 func (a Actor) Await[T any](fn func() T) Promise[T] {
 	if fn == nil {
-		panic("actor: nil task")
+		panic(_ActorNilTaskErr)
 	}
 	p := Promise_[T]()
 	a.ch <- func() {

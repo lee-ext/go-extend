@@ -1,9 +1,12 @@
 package ext
 
 import (
+	"errors"
 	"fmt"
 	"unsafe"
 )
+
+var _BytesLenErr = errors.New("bytes: length is not a multiple of the element size")
 
 // NumberToBytes returns a new big-endian byte slice encoding t.
 func NumberToBytes[T Number](t T) []byte {
@@ -78,7 +81,7 @@ func NumbersToBytes[T Number](numbers Vec[T]) []byte {
 func BytesToNumbers[T Number](bytes []byte) Vec[T] {
 	size := int(unsafe.Sizeof(*new(T)))
 	if len(bytes)%size != 0 {
-		panic(fmt.Errorf("bad bytes len: %v", len(bytes)))
+		panic(fmt.Errorf("%w: %d", _BytesLenErr, len(bytes)))
 	}
 	if bytes == nil {
 		return nil

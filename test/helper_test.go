@@ -10,3 +10,12 @@ func panics(fn func()) (p bool) {
 	fn()
 	return
 }
+
+// panicValue returns the value recovered from fn, or nil if fn does not panic.
+func panicValue(fn func()) (r any) {
+	defer func() {
+		r = recover()
+	}()
+	fn()
+	return
+}
