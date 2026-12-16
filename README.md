@@ -147,11 +147,34 @@ completed := nums.Iter().ForEachWhile(func(n int) bool {
 	return n < 3
 })
 fmt.Println(completed) // false
+```
 
-// Lazy generators: Range(end | start, end | start, end, step) and Gen_(fn, count)
-evens := ext.Range(0, 10, 2).Iter().Collect(ext.Vec_[int])
-cubes := ext.Gen_(func(i int) int { return i * i * i }, 4).ToVec()
-fmt.Println(evens, cubes) // [0 2 4 6 8] [0 1 8 27]
+#### Lazy Generators (`Gen` & `Range`)
+
+```go
+// Range creates half-open numeric generators: [0, end), [start, end), or with custom step
+fmt.Println(ext.Range(5).ToVec())          // [0 1 2 3 4]
+fmt.Println(ext.Range(2, 6).ToVec())       // [2 3 4 5]
+fmt.Println(ext.Range(0, 10, 2).ToVec())   // [0 2 4 6 8]
+fmt.Println(ext.Range(10, 0, -3).ToVec())  // [10 7 4 1]
+
+// Gen_ creates an index-driven generator returning the same Gen[E] type
+squares := ext.Gen_(func(i int) int { return i * i }, 5)
+fmt.Println(squares.First(), squares.Last(), squares.Get(3)) // some(0) some(16) some(9)
+
+// Lazy slicing, reversing, Iter pipeline, and standard Go range-over-func
+sliced := ext.Range(1, 6).Skip(1).Take(3).Reverse().ToVec()
+fmt.Println(sliced) // [4 3 2]
+
+evenSquares := squares.Iter().
+	Filter(func(n int) bool { return n%2 == 0 }).
+	Collect(ext.Vec_[int])
+fmt.Println(evenSquares) // [0 4 16]
+
+for v := range ext.Range(3).ToSeq() {
+	fmt.Printf("%d ", v) // 0 1 2
+}
+fmt.Println()
 ```
 
 #### Eager Package Helpers (`func.go`)
