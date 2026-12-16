@@ -504,6 +504,154 @@ func TestVecMulti(t *testing.T) {
 	if VecM2_(Vec[int]{}, VecOf("a")).Empty() != true {
 		t.Error("empty VecM2 should be Empty")
 	}
+	emptyM2 := VecM2_(Vec[int]{}, VecOf("a"))
+	emptyM2.ForEach(func(T2[int, string]) { t.Error("empty VecM2 ForEach called") })
+	if !emptyM2.ForEachWhile(func(T2[int, string]) bool { return false }) || emptyM2.First().IsSome() || emptyM2.Last().IsSome() || len(emptyM2.ToVec()) != 0 {
+		t.Error("empty VecM2 mismatch")
+	}
+	for range emptyM2.ToSeq2() {
+		t.Error("empty VecM2 ToSeq2 yielded")
+	}
+
+	v0, v1 := m2.D()
+	if len(v0) != 3 || len(v1) != 2 || m2.First().Get().V0 != 1 || m2.Last().Get().V1 != "b" || m2.Get(2).IsSome() || m2.Get(-1).IsSome() {
+		t.Error("VecM2 D/Get/First/Last mismatch")
+	}
+	if got := slices.Collect(m2.ToSeq()); len(got) != 2 || got[1] != T2_(2, "b") {
+		t.Errorf("VecM2 ToSeq = %v", got)
+	}
+	m2Seq2Count := 0
+	for i := range m2.ToSeq2() {
+		m2Seq2Count++
+		if i == 0 {
+			break
+		}
+	}
+	if m2Seq2Count != 1 {
+		t.Errorf("VecM2 ToSeq2 stop = %d", m2Seq2Count)
+	}
+
+	u0, u1, u2 := m3.D()
+	if len(u0) != 2 || len(u1) != 3 || len(u2) != 2 || m3.First().Get().V2 != 1.5 || m3.Last().Get().V1 != "b" || m3.Get(2).IsSome() {
+		t.Error("VecM3 D/Get/First/Last mismatch")
+	}
+	if got := slices.Collect(m3.ToSeq()); len(got) != 2 || got[1] != T3_(2, "b", 2.5) {
+		t.Errorf("VecM3 ToSeq = %v", got)
+	}
+	m3Seq2Count := 0
+	for i := range m3.ToSeq2() {
+		m3Seq2Count++
+		if i == 0 {
+			break
+		}
+	}
+	if m3Seq2Count != 1 {
+		t.Errorf("VecM3 ToSeq2 stop = %d", m3Seq2Count)
+	}
+	emptyM3 := VecM3_(Vec[int]{}, VecOf("a"), VecOf(1.0))
+	emptyM3.ForEach(func(T3[int, string, float64]) { t.Error("empty VecM3 ForEach called") })
+	if !emptyM3.ForEachWhile(func(T3[int, string, float64]) bool { return false }) || len(emptyM3.ToVec()) != 0 {
+		t.Error("empty VecM3 mismatch")
+	}
+	for range emptyM3.ToSeq2() {
+		t.Error("empty VecM3 ToSeq2 yielded")
+	}
+
+	m4 := VecM4_(VecOf(1, 2, 3), VecOf("a", "b"), VecOf(true, false, true), VecOf(10.0, 20.0))
+	if m4.Len() != 2 || m4.Empty() {
+		t.Fatalf("VecM4 len = %d", m4.Len())
+	}
+	a0, a1, a2, a3 := m4.D()
+	if len(a0) != 3 || len(a1) != 2 || len(a2) != 3 || len(a3) != 2 {
+		t.Error("VecM4 D mismatch")
+	}
+	if m4.First().Get() != T4_(1, "a", true, 10.0) || m4.Last().Get() != T4_(2, "b", false, 20.0) || m4.Get(2).IsSome() || m4.Get(-1).IsSome() {
+		t.Error("VecM4 First/Last/Get mismatch")
+	}
+	if got := m4.ToVec(); len(got) != 2 || got[1] != T4_(2, "b", false, 20.0) {
+		t.Errorf("VecM4.ToVec = %v", got)
+	}
+	m4Sum := 0.0
+	m4.ForEach(func(p T4[int, string, bool, float64]) { m4Sum += p.V3 })
+	if m4Sum != 30.0 {
+		t.Errorf("VecM4.ForEach sum = %v", m4Sum)
+	}
+	m4Stop := 0
+	if m4.ForEachWhile(func(T4[int, string, bool, float64]) bool { m4Stop++; return false }) || m4Stop != 1 {
+		t.Errorf("VecM4.ForEachWhile stop = %d", m4Stop)
+	}
+	if got := IntactTo(m4.Iter(), Vec_[T4[int, string, bool, float64]]); len(got) != 2 {
+		t.Errorf("VecM4.Iter collect = %v", got)
+	}
+	if got := slices.Collect(m4.ToSeq()); len(got) != 2 || got[0] != T4_(1, "a", true, 10.0) {
+		t.Errorf("VecM4.ToSeq = %v", got)
+	}
+	m4Seq2 := 0
+	for i := range m4.ToSeq2() {
+		m4Seq2++
+		if i == 0 {
+			break
+		}
+	}
+	if m4Seq2 != 1 {
+		t.Errorf("VecM4.ToSeq2 stop = %d", m4Seq2)
+	}
+	emptyM4 := VecM4_(Vec[int]{}, VecOf("a"), VecOf(true), VecOf(1.0))
+	emptyM4.ForEach(func(T4[int, string, bool, float64]) { t.Error("empty VecM4 ForEach called") })
+	if !emptyM4.Empty() || !emptyM4.ForEachWhile(func(T4[int, string, bool, float64]) bool { return false }) || len(emptyM4.ToVec()) != 0 {
+		t.Error("empty VecM4 mismatch")
+	}
+	for range emptyM4.ToSeq2() {
+		t.Error("empty VecM4 ToSeq2 yielded")
+	}
+
+	m5 := VecM5_(VecOf(1, 2), VecOf("a", "b", "c"), VecOf(true, false), VecOf(10.0, 20.0), VecOf(byte(7), byte(8)))
+	if m5.Len() != 2 || m5.Empty() {
+		t.Fatalf("VecM5 len = %d", m5.Len())
+	}
+	b0, b1, b2, b3, b4 := m5.D()
+	if len(b0) != 2 || len(b1) != 3 || len(b2) != 2 || len(b3) != 2 || len(b4) != 2 {
+		t.Error("VecM5 D mismatch")
+	}
+	if m5.First().Get() != T5_(1, "a", true, 10.0, byte(7)) || m5.Last().Get() != T5_(2, "b", false, 20.0, byte(8)) || m5.Get(2).IsSome() || m5.Get(-1).IsSome() {
+		t.Error("VecM5 First/Last/Get mismatch")
+	}
+	if got := m5.ToVec(); len(got) != 2 || got[1] != T5_(2, "b", false, 20.0, byte(8)) {
+		t.Errorf("VecM5.ToVec = %v", got)
+	}
+	var m5ByteSum byte
+	m5.ForEach(func(p T5[int, string, bool, float64, byte]) { m5ByteSum += p.V4 })
+	if m5ByteSum != 15 {
+		t.Errorf("VecM5.ForEach sum = %d", m5ByteSum)
+	}
+	m5Stop := 0
+	if m5.ForEachWhile(func(T5[int, string, bool, float64, byte]) bool { m5Stop++; return false }) || m5Stop != 1 {
+		t.Errorf("VecM5.ForEachWhile stop = %d", m5Stop)
+	}
+	if got := IntactTo(m5.Iter(), Vec_[T5[int, string, bool, float64, byte]]); len(got) != 2 {
+		t.Errorf("VecM5.Iter collect = %v", got)
+	}
+	if got := slices.Collect(m5.ToSeq()); len(got) != 2 || got[0] != T5_(1, "a", true, 10.0, byte(7)) {
+		t.Errorf("VecM5.ToSeq = %v", got)
+	}
+	m5Seq2 := 0
+	for i := range m5.ToSeq2() {
+		m5Seq2++
+		if i == 0 {
+			break
+		}
+	}
+	if m5Seq2 != 1 {
+		t.Errorf("VecM5.ToSeq2 stop = %d", m5Seq2)
+	}
+	emptyM5 := VecM5_(Vec[int]{}, VecOf("a"), VecOf(true), VecOf(1.0), VecOf(byte(1)))
+	emptyM5.ForEach(func(T5[int, string, bool, float64, byte]) { t.Error("empty VecM5 ForEach called") })
+	if !emptyM5.Empty() || !emptyM5.ForEachWhile(func(T5[int, string, bool, float64, byte]) bool { return false }) || len(emptyM5.ToVec()) != 0 {
+		t.Error("empty VecM5 mismatch")
+	}
+	for range emptyM5.ToSeq2() {
+		t.Error("empty VecM5 ToSeq2 yielded")
+	}
 }
 
 func TestVecAndCmpVecExtended(t *testing.T) {

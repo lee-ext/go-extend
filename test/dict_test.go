@@ -244,6 +244,44 @@ func TestMDictViews(t *testing.T) {
 	}
 }
 
+func TestMDictExtendedOps(t *testing.T) {
+	m := MDictOf(KV_("a", VecOf(1, 2)), KV_("b", VecOf(3)))
+	if !m.Contains("a") || m.Contains("z") || m.Count() != 3 {
+		t.Fatalf("Contains/Count = %v, %d", m.Contains("a"), m.Count())
+	}
+	if !m.KeySet().Equal(SetOf("a", "b")) {
+		t.Errorf("KeySet = %v", m.KeySet())
+	}
+
+	cloned := m.Clone()
+	cloned.Store("a", 99)
+	cloned.Store("c", 10)
+	if !slices.Equal(m.Load("a").Get(), VecOf(1, 2)) || m.Contains("c") {
+		t.Errorf("Clone must copy map and value slices independently: m=%v cloned=%v", m, cloned)
+	}
+	var nilMDict MDict[string, int]
+	clonedNil := nilMDict.Clone()
+	clonedNil.Store("x", 1)
+	if !clonedNil.Contains("x") || nilMDict.Contains("x") {
+		t.Error("nil MDict.Clone must be mutable and independent")
+	}
+
+	m.Merge(MDictOf(KV_("a", VecOf(4)), KV_("c", VecOf(5, 6))))
+	m.Merge(nil)
+	if !slices.Equal(m.Load("a").Get(), VecOf(1, 2, 4)) || !slices.Equal(m.Load("c").Get(), VecOf(5, 6)) || m.Count() != 6 {
+		t.Fatalf("Merge = %v, count=%d", m, m.Count())
+	}
+
+	m.Deletes("b", "missing")
+	if m.Contains("b") || m.Len() != 2 {
+		t.Fatalf("Deletes = %v", m)
+	}
+	m.DeleteFunc(func(_ string, vs Vec[int]) bool { return len(vs) < 3 })
+	if !m.KeySet().Equal(SetOf("a")) {
+		t.Fatalf("DeleteFunc = %v", m)
+	}
+}
+
 func TestGroupByRoundTrip(t *testing.T) {
 	type item struct {
 		Kind string

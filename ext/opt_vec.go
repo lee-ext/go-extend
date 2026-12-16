@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"iter"
 	"slices"
+	"strings"
 )
 
 var (
@@ -106,6 +109,28 @@ func (v OptVec[E]) ForEachWhile(fn func(Opt[E]) bool) bool {
 	return true
 }
 
+// ToSeq returns a standard Go iterator over all slots as options.
+func (v OptVec[E]) ToSeq() iter.Seq[Opt[E]] {
+	return func(yield func(Opt[E]) bool) {
+		v.ForEachWhile(yield)
+	}
+}
+
+// ToSeq2 returns a standard Go iterator over index and slot option pairs.
+func (v OptVec[E]) ToSeq2() iter.Seq2[int, Opt[E]] {
+	return func(yield func(int, Opt[E]) bool) {
+		for i, ok := range v.present {
+			var elem Opt[E]
+			if ok {
+				elem = Some(v.values[i])
+			}
+			if !yield(i, elem) {
+				return
+			}
+		}
+	}
+}
+
 // Len returns the number of slots.
 func (v OptVec[E]) Len() int {
 	return len(v.values)
@@ -198,6 +223,18 @@ func (v *OptVec[E]) Append(element Opt[E]) {
 	}
 }
 
+// AppendSome appends a present value, growing storage if needed.
+func (v *OptVec[E]) AppendSome(value E) {
+	v.values = append(v.values, value)
+	v.present = append(v.present, true)
+}
+
+// AppendNone appends an absent slot, growing storage if needed.
+func (v *OptVec[E]) AppendNone() {
+	v.values = append(v.values, *new(E))
+	v.present = append(v.present, false)
+}
+
 // Appends appends the supplied optional slots.
 func (v *OptVec[E]) Appends(elements ...Opt[E]) {
 	if len(elements) == 0 {
@@ -233,6 +270,56 @@ func (v *OptVec[E]) Pop() Opt[E] {
 	return res
 }
 
+// RemoveAt removes the slot at index.
+func (v *OptVec[E]) RemoveAt(index int) {
+	v.values = slices.Delete(v.values, index, index+1)
+	v.present = slices.Delete(v.present, index, index+1)
+}
+
+// RemoveRange removes slots in the half-open range [start, end).
+func (v *OptVec[E]) RemoveRange(start, end int) {
+	v.values = slices.Delete(v.values, start, end)
+	v.present = slices.Delete(v.present, start, end)
+}
+
+// SwapRemove removes and returns the slot at index in O(1) time by moving the last slot
+// into its position, or returns none if absent or out of range.
+func (v *OptVec[E]) SwapRemove(index int) Opt[E] {
+	if index < 0 || index >= len(v.values) {
+		return None[E]()
+	}
+	last := len(v.values) - 1
+	var removed Opt[E]
+	if v.present[index] {
+		removed = Some(v.values[index])
+	}
+	v.values[index] = v.values[last]
+	v.present[index] = v.present[last]
+	v.values[last] = *new(E)
+	v.present[last] = false
+	v.values = v.values[:last]
+	v.present = v.present[:last]
+	return removed
+}
+
+// Grow reserves capacity for at least n additional slots.
+func (v *OptVec[E]) Grow(n int) {
+	v.values = slices.Grow(v.values, n)
+	v.present = slices.Grow(v.present, n)
+}
+
+// Clip limits capacity to length while retaining the shared backing arrays.
+func (v *OptVec[E]) Clip() {
+	v.values = slices.Clip(v.values)
+	v.present = slices.Clip(v.present)
+}
+
+// Reverse reverses all slots in place.
+func (v OptVec[E]) Reverse() {
+	slices.Reverse(v.values)
+	slices.Reverse(v.present)
+}
+
 // Clear removes all slots while retaining capacity.
 func (v *OptVec[E]) Clear() {
 	clear(v.values)
@@ -258,6 +345,40 @@ func (v OptVec[E]) ToVec() Vec[Opt[E]] {
 		}
 	}
 	return rs
+}
+
+// Values returns a new vector containing only present values in slot order; element copies are shallow.
+func (v OptVec[E]) Values() Vec[E] {
+	rs := Vec_[E](v.Count())
+	for i, ok := range v.present {
+		if ok {
+			rs = append(rs, v.values[i])
+		}
+	}
+	return rs
+}
+
+// String returns a textual representation.
+func (v OptVec[E]) String() string {
+	if len(v.values) == 0 {
+		return "optvec[]"
+	}
+	var buf strings.Builder
+	buf.WriteString("optvec[")
+	for i, ok := range v.present {
+		if i > 0 {
+			buf.WriteByte(' ')
+		}
+		if ok {
+			buf.WriteString("some(")
+			fmt.Fprint(&buf, v.values[i])
+			buf.WriteByte(')')
+		} else {
+			buf.WriteString("none")
+		}
+	}
+	buf.WriteByte(']')
+	return buf.String()
 }
 
 // MarshalJSON encodes the slots as a JSON array of values and nulls.
