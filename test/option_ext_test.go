@@ -2,8 +2,10 @@ package test
 
 import (
 	"encoding/json"
+	"errors"
 	"math"
 	"slices"
+	"strconv"
 	"testing"
 
 	. "github.com/lee-ext/go-extend/ext"
@@ -85,6 +87,86 @@ func TestPtrToOpt(t *testing.T) {
 	}
 	if got := PtrToOpt[int](nil); got.IsSome() {
 		t.Errorf("PtrToOpt(nil) = %v", got)
+	}
+	p := Some(9).ToPtr()
+	if p == nil || *p != 9 {
+		t.Fatalf("Some.ToPtr = %v", p)
+	}
+	if None[int]().ToPtr() != nil {
+		t.Error("None.ToPtr should be nil")
+	}
+}
+
+func TestOptCombinatorsAndClear(t *testing.T) {
+	o := Some(10)
+	o.Clear()
+	if !o.IsNone() || o.Get_() != 0 {
+		t.Fatalf("Clear = %v", o)
+	}
+
+	if got := Some(4).Filter(func(x int) bool { return x%2 == 0 }); !got.IsSome() || got.Get() != 4 {
+		t.Errorf("Filter match = %v", got)
+	}
+	if got := Some(3).Filter(func(x int) bool { return x%2 == 0 }); got.IsSome() {
+		t.Errorf("Filter mismatch = %v", got)
+	}
+	if got := None[int]().Filter(func(int) bool { return true }); got.IsSome() {
+		t.Errorf("None.Filter = %v", got)
+	}
+
+	if got := Some(1).Or(Some(2)); got.Get() != 1 {
+		t.Errorf("Some.Or = %v", got)
+	}
+	if got := None[int]().Or(Some(2)); got.Get() != 2 {
+		t.Errorf("None.Or = %v", got)
+	}
+	orCalls := 0
+	if got := Some(1).OrElse(func() Opt[int] { orCalls++; return Some(2) }); got.Get() != 1 || orCalls != 0 {
+		t.Errorf("Some.OrElse = %v, calls=%d", got, orCalls)
+	}
+	if got := None[int]().OrElse(func() Opt[int] { orCalls++; return Some(2) }); got.Get() != 2 || orCalls != 1 {
+		t.Errorf("None.OrElse = %v, calls=%d", got, orCalls)
+	}
+
+	hits := 0
+	Some(5).Call(func(x int) { hits += x }).NoneCall(func() { hits += 100 })
+	if hits != 5 {
+		t.Errorf("Some Call/NoneCall hits = %d", hits)
+	}
+	None[int]().Call(func(int) { hits += 10 }).NoneCall(func() { hits += 100 })
+	if hits != 105 {
+		t.Errorf("None Call/NoneCall hits = %d", hits)
+	}
+
+	if got := OptMap(Some(42), strconv.Itoa); !got.IsSome() || got.Get() != "42" {
+		t.Errorf("OptMap(Some) = %v", got)
+	}
+	if got := OptMap(None[int](), strconv.Itoa); got.IsSome() {
+		t.Errorf("OptMap(None) = %v", got)
+	}
+	if got := OptFlatMap(Some("42"), func(s string) Opt[int] {
+		n, err := strconv.Atoi(s)
+		return Opt_(n, err == nil)
+	}); !got.IsSome() || got.Get() != 42 {
+		t.Errorf("OptFlatMap(Some) = %v", got)
+	}
+	if got := OptFlatMap(None[string](), func(string) Opt[int] { return Some(1) }); got.IsSome() {
+		t.Errorf("OptFlatMap(None) = %v", got)
+	}
+
+	sentinel := errors.New("missing")
+	if r := Some(7).ToRes(sentinel); !r.IsOk() || r.Get() != 7 {
+		t.Errorf("Some.ToRes = %v", r)
+	}
+	if r := None[int]().ToRes(sentinel); !errors.Is(r.Err(), sentinel) {
+		t.Errorf("None.ToRes = %v", r)
+	}
+	errCalls := 0
+	if r := Some(7).ToResElse(func() error { errCalls++; return sentinel }); !r.IsOk() || errCalls != 0 {
+		t.Errorf("Some.ToResElse = %v, calls=%d", r, errCalls)
+	}
+	if r := None[int]().ToResElse(func() error { errCalls++; return sentinel }); !errors.Is(r.Err(), sentinel) || errCalls != 1 {
+		t.Errorf("None.ToResElse = %v, calls=%d", r, errCalls)
 	}
 }
 

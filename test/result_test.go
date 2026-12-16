@@ -327,3 +327,91 @@ func TestResString(t *testing.T) {
 		t.Errorf("ResNone.String() = %q", got)
 	}
 }
+
+func TestResCombinatorsAndTryContract(t *testing.T) {
+	if v := ResOk(5).ToVec(); len(v) != 1 || v[0] != 5 {
+		t.Errorf("ResOk.ToVec = %v", v)
+	}
+	if len(ResErr[int](_ResErr).ToVec()) != 0 || len(ResNone[int]().ToVec()) != 0 {
+		t.Error("non-ok ToVec should be empty")
+	}
+
+	if got := ResOk(5).GetElseErr(func(error) int { return 0 }); got != 5 {
+		t.Errorf("ResOk.GetElseErr = %d", got)
+	}
+	if got := ResErr[int](_ResErr).GetElseErr(func(err error) int {
+		if errors.Is(err, _ResErr) {
+			return 9
+		}
+		return 0
+	}); got != 9 {
+		t.Errorf("ResErr.GetElseErr = %d", got)
+	}
+	if got := ResNone[int]().GetElseErr(func(err error) int {
+		if err != nil {
+			return 7
+		}
+		return 0
+	}); got != 7 {
+		t.Errorf("ResNone.GetElseErr = %d", got)
+	}
+
+	if got := ResOk(1).Or(ResOk(2)); got.Get() != 1 {
+		t.Errorf("ResOk.Or = %v", got)
+	}
+	if got := ResErr[int](_ResErr).Or(ResOk(2)); got.Get() != 2 {
+		t.Errorf("ResErr.Or = %v", got)
+	}
+	if got := ResNone[int]().Or(ResOk(3)); got.Get() != 3 {
+		t.Errorf("ResNone.Or = %v", got)
+	}
+	orCalls := 0
+	if got := ResOk(1).OrElse(func(error) Res[int] { orCalls++; return ResOk(2) }); got.Get() != 1 || orCalls != 0 {
+		t.Errorf("ResOk.OrElse = %v, calls=%d", got, orCalls)
+	}
+	if got := ResErr[int](_ResErr).OrElse(func(err error) Res[int] {
+		orCalls++
+		if errors.Is(err, _ResErr) {
+			return ResOk(4)
+		}
+		return ResNone[int]()
+	}); got.Get() != 4 || orCalls != 1 {
+		t.Errorf("ResErr.OrElse = %v, calls=%d", got, orCalls)
+	}
+	if got := ResNone[int]().OrElse(func(err error) Res[int] {
+		if err == nil {
+			t.Error("ResNone.OrElse should pass sentinel error")
+		}
+		return ResOk(8)
+	}); got.Get() != 8 {
+		t.Errorf("ResNone.OrElse = %v", got)
+	}
+
+	wrapped := errors.New("wrapped")
+	if got := ResOk(5).MapErr(func(error) error { return wrapped }); !got.IsOk() || got.Get() != 5 {
+		t.Errorf("ResOk.MapErr = %v", got)
+	}
+	if got := ResNone[int]().MapErr(func(error) error { return wrapped }); !got.IsNone() {
+		t.Errorf("ResNone.MapErr = %v", got)
+	}
+	if got := ResErr[int](_ResErr).MapErr(func(err error) error { return wrapped }); !errors.Is(got.Err(), wrapped) {
+		t.Errorf("ResErr.MapErr = %v", got)
+	}
+	if got := ResErr[int](_ResErr).MapErr(func(error) error { return nil }); !got.IsErr() || got.IsNone() {
+		t.Errorf("ResErr.MapErr(nil) should remain non-none error, got %v", got)
+	}
+
+	if got := ResMapVal(ResOk(3), func(x int) string { return strings.Repeat("x", x) }); !got.IsOk() || got.Get() != "xxx" {
+		t.Errorf("ResMapVal(Ok) = %v", got)
+	}
+	if got := ResMapVal(ResErr[int](_ResErr), func(int) string { return "bad" }); !errors.Is(got.Err(), _ResErr) {
+		t.Errorf("ResMapVal(Err) = %v", got)
+	}
+	if got := ResMapVal(ResNone[int](), func(int) string { return "bad" }); !got.IsNone() {
+		t.Errorf("ResMapVal(None) = %v", got)
+	}
+
+	if !panics(func() { ResTry(func() any { return _ResErr }) }) {
+		t.Error("ResTry returning an error value should panic with bad-value error")
+	}
+}

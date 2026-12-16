@@ -7,9 +7,15 @@ import (
 	"fmt"
 	"iter"
 	"slices"
+	"strings"
 )
 
 const _DequeInitCap = 8
+
+var (
+	_DequeIndexErr   = errors.New("deque: index out of range")
+	_DequeGrowNegErr = errors.New("deque: negative grow count")
+)
 
 // Deque is a ring buffer whose copies share mutable state. Use Deque_ to initialize it.
 // Concurrent use is unsafe.
@@ -74,6 +80,17 @@ func (d Deque[E]) PushFront(value E) {
 	d.head = head
 }
 
+// PushFronts prepends elements to the front, preserving their argument order.
+func (d Deque[E]) PushFronts(elements ...E) {
+	if len(elements) == 0 {
+		return
+	}
+	d.Grow(len(elements))
+	for i := len(elements) - 1; i >= 0; i-- {
+		d.PushFront(elements[i])
+	}
+}
+
 // PushBack adds an element to the back.
 func (d Deque[E]) PushBack(value E) {
 	if d.Fill() {
@@ -85,6 +102,17 @@ func (d Deque[E]) PushBack(value E) {
 	}
 	d.data[tail] = value
 	d.tail = tail
+}
+
+// PushBacks appends elements to the back in argument order.
+func (d Deque[E]) PushBacks(elements ...E) {
+	if len(elements) == 0 {
+		return
+	}
+	d.Grow(len(elements))
+	for _, value := range elements {
+		d.PushBack(value)
+	}
 }
 
 // PopFront removes the front element, or returns none if empty.
@@ -240,6 +268,54 @@ func (d Deque[E]) Empty() bool {
 	return d._DequePin == nil || len(d.data) == 0
 }
 
+// Grow reserves capacity for at least n additional elements.
+// It panics if n is negative.
+func (d Deque[E]) Grow(n int) {
+	if n < 0 {
+		panic(_DequeGrowNegErr)
+	}
+	if n == 0 {
+		return
+	}
+	length := d.Len()
+	capacity := cap(d.data)
+	if capacity-length >= n {
+		return
+	}
+	newCap := max(capacity*2, length+n, _DequeInitCap)
+	if length == 0 {
+		d.data = make([]E, 0, newCap)
+		d.head = 0
+		d.tail = 0
+		return
+	}
+	data := make([]E, newCap)
+	if d.head > d.tail {
+		copied := copy(data, d.data[d.head:])
+		copy(data[copied:], d.data[:d.tail+1])
+	} else {
+		copy(data, d.data[d.head:d.tail+1])
+	}
+	d.data = data
+	d.head = 0
+	d.tail = length - 1
+}
+
+// Clone returns an independent shallow copy.
+func (d Deque[E]) Clone() Deque[E] {
+	if d.Empty() {
+		return Deque_[E](0)
+	}
+	data := make([]E, d.Len())
+	if d.head > d.tail {
+		copied := copy(data, d.data[d.head:])
+		copy(data[copied:], d.data[:d.tail+1])
+	} else {
+		copy(data, d.data[d.head:d.tail+1])
+	}
+	return Deque[E]{&_DequePin[E]{data: data[:cap(data)], head: 0, tail: len(data) - 1}}
+}
+
 // Clear removes all elements while retaining capacity.
 func (d Deque[E]) Clear() {
 	if d.Empty() {
@@ -262,7 +338,33 @@ func (d Deque[E]) AppendSelf(e E) Deque[E] {
 
 // String returns a textual representation.
 func (d Deque[E]) String() string {
-	return fmt.Sprintf("deque%v", d.ToVec())
+	if d.Empty() {
+		return "deque[]"
+	}
+	var buf strings.Builder
+	buf.WriteString("deque[")
+	first := true
+	writeElem := func(e E) {
+		if !first {
+			buf.WriteByte(' ')
+		}
+		first = false
+		fmt.Fprint(&buf, e)
+	}
+	if d.head > d.tail {
+		for _, e := range d.data[d.head:] {
+			writeElem(e)
+		}
+		for _, e := range d.data[:d.tail+1] {
+			writeElem(e)
+		}
+	} else {
+		for _, e := range d.data[d.head : d.tail+1] {
+			writeElem(e)
+		}
+	}
+	buf.WriteByte(']')
+	return buf.String()
 }
 
 func change(index, capacity, change int) int {
@@ -307,6 +409,8 @@ func (d Deque[E]) fillLen() bool {
 func (d Deque[E]) clearLen() bool {
 	if d.head == d.tail {
 		d.data = d.data[:0]
+		d.head = 0
+		d.tail = 0
 		return false
 	}
 	return true
@@ -315,7 +419,7 @@ func (d Deque[E]) clearLen() bool {
 func (d Deque[E]) realIndex(index int) int {
 	length := d.Len()
 	if index < 0 || index >= length {
-		panic(errors.New("index out of range"))
+		panic(_DequeIndexErr)
 	}
 	index += d.head
 	capacity := d.Cap()
