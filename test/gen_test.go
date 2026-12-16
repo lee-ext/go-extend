@@ -108,7 +108,18 @@ func TestGenViews(t *testing.T) {
 }
 
 func TestRangeIntegers(t *testing.T) {
-	// Default step = 1
+	// 0 args: empty
+	if g := Range[int](); !g.Empty() || g.Len() != 0 {
+		t.Errorf("Range() = len %d", g.Len())
+	}
+	// 1 arg: [0, end) with step = 1
+	if got := Range(5).ToVec(); !slices.Equal(got, VecOf(0, 1, 2, 3, 4)) {
+		t.Errorf("Range(5) = %v", got)
+	}
+	if !Range(0).Empty() || !Range(-3).Empty() {
+		t.Error("Range(0) and Range(-3) should be empty")
+	}
+	// 2 args: default step = 1
 	if got := Range(0, 5).ToVec(); !slices.Equal(got, VecOf(0, 1, 2, 3, 4)) {
 		t.Errorf("Range(0, 5) = %v", got)
 	}
@@ -157,6 +168,11 @@ func TestRangeIntegers(t *testing.T) {
 	type myInt int
 	if got := Range(myInt(1), myInt(6), myInt(2)).ToVec(); !slices.Equal(got, VecOf[myInt](1, 3, 5)) {
 		t.Errorf("defined int Range = %v", got)
+	}
+
+	// Extra args beyond 3 are ignored
+	if got := Range(0, 6, 2, 99, 100).ToVec(); !slices.Equal(got, VecOf(0, 2, 4)) {
+		t.Errorf("Range with >3 args = %v", got)
 	}
 
 	// Error panics

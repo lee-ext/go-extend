@@ -32,23 +32,38 @@ func Gen_[E any](fn func(int) E, count int) Gen[E] {
 	return Gen[E]{fn: fn, count: count}
 }
 
-// Range creates a numeric generator over the half-open interval [start, end) with the given step
-// (or (end, start] when step is negative). Step defaults to 1 if omitted.
-// It panics if step is zero, if floating-point arguments are non-finite, or if the length overflows int.
-func Range[E Number](start, end E, step ...E) Gen[E] {
-	var delta E = 1
-	if len(step) > 0 {
-		delta = step[0]
+// Range creates a numeric generator from variadic arguments:
+//   - 0 args: empty generator
+//   - 1 arg (end): [0, end) with step 1
+//   - 2 args (start, end): [start, end) with step 1
+//   - 3+ args (start, end, step, ...): [start, end) for step > 0, or (end, start] for step < 0
+//     (arguments beyond the third are ignored)
+//
+// It panics if step is zero, if floating-point range arguments are non-finite, or if the length
+// overflows int.
+func Range[E Number](args ...E) Gen[E] {
+	switch len(args) {
+	case 0:
+		return Gen[E]{}
+	case 1:
+		return rangeWithStep(0, args[0], 1)
+	case 2:
+		return rangeWithStep(args[0], args[1], 1)
+	default:
+		return rangeWithStep(args[0], args[1], args[2])
 	}
-	if delta == 0 {
+}
+
+func rangeWithStep[E Number](start, end, step E) Gen[E] {
+	if step == 0 {
 		panic(_GenStepZeroErr)
 	}
 	// Detect floating-point types (including defined float types) without reflection.
 	var half E = 1
 	if half/2 != 0 {
-		return floatRange(start, end, delta)
+		return floatRange(start, end, step)
 	}
-	return intRange(start, end, delta)
+	return intRange(start, end, step)
 }
 
 func intRange[E Number](start, end, step E) Gen[E] {

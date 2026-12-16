@@ -148,7 +148,7 @@ completed := nums.Iter().ForEachWhile(func(n int) bool {
 })
 fmt.Println(completed) // false
 
-// Lazy generators: Range(start, end, step...) and Gen_(fn, count)
+// Lazy generators: Range(end | start, end | start, end, step) and Gen_(fn, count)
 evens := ext.Range(0, 10, 2).Iter().Collect(ext.Vec_[int])
 cubes := ext.Gen_(func(i int) int { return i * i * i }, 4).ToVec()
 fmt.Println(evens, cubes) // [0 2 4 6 8] [0 1 8 27]
