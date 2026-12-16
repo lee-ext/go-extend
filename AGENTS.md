@@ -28,8 +28,8 @@
 
 ## Contracts to Preserve
 
-- `Res[T]` stores one `any`. Test `error` before `T`, including for `T = any` or `error`. Success constructors reject values implementing `error`.
-- Result none is represented by nil. `IsErr` includes none; `Err` returns a non-nil sentinel even on success. `D` returns nil error on success. `Map` and `To` preserve none; `To` panics on success.
+- `Res[T]` is `struct{ v T; err error }` and must not box `T`. A nil `err` means success, so the zero value is `ok(zero T)`. Keep `v` zero whenever `err` is non-nil. Success constructors reject values implementing `error`.
+- Result none is represented by the `_ResIsNoneErr` sentinel in `err`. `IsErr` includes none; `Err` returns a non-nil sentinel even on success. `D` returns nil error on success. `Map`, `MapVal`, `MapErr`, and `To` preserve none; `To` panics on success.
 - `Promise` copies share state. Concurrent completion attempts select one winner. Multiple waiters can read the published result. `CompleteAfter` claims completion before evaluating its callback; cancellation of the underlying task belongs to the caller.
 - `Actor` executes tasks serially. A task panic can leave its result promise incomplete. Coordinate `Close` with senders.
 - Collection mutation requires caller synchronization. `Pool` is safe for concurrent use and must not be copied after first use.
