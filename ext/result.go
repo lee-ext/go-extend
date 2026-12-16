@@ -6,10 +6,10 @@ import (
 )
 
 var (
-	_ResBadValueErr = errors.New("result: value must not implement error")
-	_ResIsOkErr     = errors.New("result: value is ok")
-	_ResIsNoneErr   = errors.New("result: value is none")
-	_ResDefaultErr  = errors.New("result: is error")
+	_ResBadValErr = errors.New("result: value implements error")
+	_ResOkErr     = errors.New("result: ok")
+	_ResNoneErr   = errors.New("result: none")
+	_ResNilErr    = errors.New("result: nil error")
 )
 
 // Res holds a successful value or an error without boxing the value.
@@ -25,7 +25,7 @@ type Res[T any] struct {
 
 func rejectErrVal[T any](t T) {
 	if _, ok := any(t).(error); ok {
-		panic(_ResBadValueErr)
+		panic(_ResBadValErr)
 	}
 }
 
@@ -41,7 +41,7 @@ func (r Res[T]) IsErr() bool {
 
 // IsNone reports whether the value is none.
 func (r Res[T]) IsNone() bool {
-	return r.err == _ResIsNoneErr
+	return r.err == _ResNoneErr
 }
 
 // ToOpt returns Some on success, or none on error or none.
@@ -112,7 +112,7 @@ func (r Res[T]) OrElse(fn func(error) Res[T]) Res[T] {
 
 // MapErr transforms an error result with fn, preserving success and none.
 func (r Res[T]) MapErr(fn func(error) error) Res[T] {
-	if r.err == nil || r.err == _ResIsNoneErr {
+	if r.err == nil || r.err == _ResNoneErr {
 		return r
 	}
 	return ResErr[T](fn(r.err))
@@ -121,7 +121,7 @@ func (r Res[T]) MapErr(fn func(error) error) Res[T] {
 // Err returns the failure, the none error, or the ok sentinel error.
 func (r Res[T]) Err() error {
 	if r.err == nil {
-		return _ResIsOkErr
+		return _ResOkErr
 	}
 	return r.err
 }
@@ -153,7 +153,7 @@ func (r Res[T]) String() string {
 	switch {
 	case r.err == nil:
 		return fmt.Sprintf("ok(%v)", r.v)
-	case r.err == _ResIsNoneErr:
+	case r.err == _ResNoneErr:
 		return "none"
 	default:
 		return fmt.Sprintf("err(%v)", r.err)
@@ -185,7 +185,7 @@ func ResOpt[T any](t T, b bool, e error) Res[T] {
 	if b {
 		return Res[T]{v: t}
 	}
-	return Res[T]{err: _ResIsNoneErr}
+	return Res[T]{err: _ResNoneErr}
 }
 
 // ResOk constructs a success and panics if t implements error.
@@ -194,17 +194,17 @@ func ResOk[T any](t T) Res[T] {
 	return Res[T]{v: t}
 }
 
-// ResErr constructs an error result, substituting a default error when e is nil.
+// ResErr constructs an error result, substituting a sentinel error when e is nil.
 func ResErr[T any](e error) Res[T] {
 	if e == nil {
-		e = _ResDefaultErr
+		e = _ResNilErr
 	}
 	return Res[T]{err: e}
 }
 
 // ResNone returns a none result.
 func ResNone[T any]() Res[T] {
-	return Res[T]{err: _ResIsNoneErr}
+	return Res[T]{err: _ResNoneErr}
 }
 
 // ResMap maps a successful value and propagates errors and none.
@@ -227,7 +227,7 @@ func ResMapVal[T, R any](r Res[T], fn func(T) R) Res[R] {
 // ResTo propagates errors and none to another result type; it panics on success.
 func ResTo[R, T any](r Res[T]) Res[R] {
 	if r.err == nil {
-		panic(_ResIsOkErr)
+		panic(_ResOkErr)
 	}
 	return Res[R]{err: r.err}
 }

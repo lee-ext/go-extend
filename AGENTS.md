@@ -21,7 +21,7 @@
 - Use `encoding/json` with `MarshalJSON` and `UnmarshalJSON` hooks on this branch.
 - Use concise English Go doc comments beginning with the declaration name. Explain state, ownership, side effects, and exceptional behavior where relevant.
 - Keep existing public names, including constructors ending in `_`, `D` destructuring methods, and `Get_` zero-value accessors.
-- Start underscore-prefixed private types, constants, and package variables with a capital letter, such as `_ResBadValueErr`. Use lower camel case for local helpers and variables.
+- Start underscore-prefixed private types, constants, and package variables with a capital letter, such as `_ResBadValErr`. Use lower camel case for local helpers and variables.
 - Use `E` for collection elements, `K`/`V` for map entries, `T`/`R` for source/result types, and `E0`, `E1`, etc. for positional element types.
 - Prefer descriptive local names such as `length`, `capacity`, and `restartDelay` over trailing underscores used to avoid built-in names.
 - Preserve behavior when cleaning up code. Reuse existing operations before adding helpers or abstractions.
@@ -29,7 +29,7 @@
 ## Contracts to Preserve
 
 - `Res[T]` is `struct{ v T; err error }` and must not box `T`. A nil `err` means success, so the zero value is `ok(zero T)`. Keep `v` zero whenever `err` is non-nil. Success constructors reject values implementing `error`.
-- Result none is represented by the `_ResIsNoneErr` sentinel in `err`. `IsErr` includes none. `Err` returns a non-nil sentinel even on success. `D` returns nil error on success. `ResMap`, `ResMapVal`, `MapErr`, and `ResTo` preserve none. `ResTo` panics on success.
+- Result none is represented by the `_ResNoneErr` sentinel in `err`. `IsErr` includes none. `Err` returns a non-nil sentinel even on success. `D` returns nil error on success. `ResMap`, `ResMapVal`, `MapErr`, and `ResTo` preserve none. `ResTo` panics on success.
 - `Promise` copies share state. Concurrent completion attempts select one winner. Multiple waiters can read the published result. `CompleteAfter` claims completion before evaluating its callback; cancellation of the underlying task belongs to the caller.
 - `Actor` executes tasks serially. A task panic can leave its result promise incomplete. Coordinate `Close` with senders.
 - Collection mutation requires caller synchronization. `Pool` is safe for concurrent use and must not be copied after first use.

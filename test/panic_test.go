@@ -32,8 +32,8 @@ func TestPanicValuesAreErrors(t *testing.T) {
 		{"OptVec.Set out of range", func() { zeroOptVec.Set(0, Some(1)) }, "optvec: index out of range"},
 		{"Deque.Set out of range", func() { Deque_[int](0).Set(0, 1) }, "deque: index out of range"},
 		{"BitMap.Set negative", func() { bitMap.Set(-1, true) }, "bitmap: negative index"},
-		{"Res.Get none", func() { ResNone[int]().Get() }, "result: value is none"},
-		{"ResOk error value", func() { ResOk[any](_ResErr) }, "result: value must not implement error"},
+		{"Res.Get none", func() { ResNone[int]().Get() }, "result: none"},
+		{"ResOk error value", func() { ResOk[any](_ResErr) }, "result: value implements error"},
 	}
 	for _, tc := range cases {
 		r := panicValue(tc.fn)
