@@ -5,10 +5,11 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"maps"
+	"strings"
 )
 
-// Set is a map-backed set. Copies share the map.
-// Concurrent use is unsafe.
+// Set is a map-backed set. Use Set_ or SetOf to initialize before mutating.
+// Copies share the underlying map. Concurrent use is unsafe.
 type Set[E comparable] map[E]Unit
 
 // Set_ creates an empty Set with the specified capacity.
@@ -18,7 +19,7 @@ func Set_[E comparable](capacity int) Set[E] {
 
 // SetOf constructs a Set from the supplied elements.
 func SetOf[E comparable](es ...E) Set[E] {
-	s := make(map[E]Unit, len(es))
+	s := Set_[E](len(es))
 	for _, e := range es {
 		s[e] = Unit{}
 	}
@@ -62,9 +63,23 @@ func (s Set[E]) Insert(element E) {
 	s[element] = Unit{}
 }
 
+// Inserts adds all supplied elements to the set.
+func (s Set[E]) Inserts(elements ...E) {
+	for _, element := range elements {
+		s[element] = Unit{}
+	}
+}
+
 // Remove removes an element from the set.
 func (s Set[E]) Remove(element E) {
 	delete(s, element)
+}
+
+// Removes removes all supplied elements from the set.
+func (s Set[E]) Removes(elements ...E) {
+	for _, element := range elements {
+		delete(s, element)
+	}
 }
 
 // Contains reports whether the element is present.
@@ -73,72 +88,217 @@ func (s Set[E]) Contains(element E) bool {
 	return ok
 }
 
+// ContainsAll reports whether all supplied elements are present.
+func (s Set[E]) ContainsAll(elements ...E) bool {
+	for _, element := range elements {
+		if !s.Contains(element) {
+			return false
+		}
+	}
+	return true
+}
+
+// ContainsAny reports whether at least one supplied element is present.
+func (s Set[E]) ContainsAny(elements ...E) bool {
+	if len(s) == 0 {
+		return false
+	}
+	for _, element := range elements {
+		if s.Contains(element) {
+			return true
+		}
+	}
+	return false
+}
+
+// Equal reports whether s and other contain the exact same elements.
+func (s Set[E]) Equal(other Set[E]) bool {
+	return maps.Equal(s, other)
+}
+
+// IsSubset reports whether every element of s is also in other.
+func (s Set[E]) IsSubset(other Set[E]) bool {
+	if len(s) > len(other) {
+		return false
+	}
+	for e := range s {
+		if !other.Contains(e) {
+			return false
+		}
+	}
+	return true
+}
+
+// IsSuperset reports whether s contains every element of other.
+func (s Set[E]) IsSuperset(other Set[E]) bool {
+	return other.IsSubset(s)
+}
+
+// IsDisjoint reports whether s and other share no elements.
+func (s Set[E]) IsDisjoint(other Set[E]) bool {
+	small, large := s, other
+	if len(small) > len(large) {
+		small, large = large, small
+	}
+	for e := range small {
+		if large.Contains(e) {
+			return false
+		}
+	}
+	return true
+}
+
 // Or returns a new set containing the union.
 func (s Set[E]) Or(other Set[E]) Set[E] {
-	s0, s1 := s, other
-	// Clone the larger set as the base.
-	if s0.Len() < s1.Len() {
-		s0, s1 = s1, s0
+	large, small := s, other
+	if len(large) < len(small) {
+		large, small = small, large
 	}
-	s_ := s0.clone()
-	for e := range s1 {
-		s_[e] = Unit{}
+	res := large.Clone()
+	if len(small) > 0 {
+		maps.Copy(res, small)
 	}
-	return s_
+	return res
+}
+
+// OrWith adds all elements of other into s in place.
+func (s Set[E]) OrWith(other Set[E]) {
+	if len(other) == 0 {
+		return
+	}
+	maps.Copy(s, other)
 }
 
 // And returns a new set containing the intersection.
 func (s Set[E]) And(other Set[E]) Set[E] {
-	s0, s1 := s, other
-	// Iterate over the smaller set.
-	if s0.Len() < s1.Len() {
-		s0, s1 = s1, s0
+	large, small := s, other
+	if len(large) < len(small) {
+		large, small = small, large
 	}
-	s_ := Set_[E]((s1.Len() + 1) / 2)
-	for e := range s1 {
-		if s0.Contains(e) {
-			s_[e] = Unit{}
+	if len(small) == 0 {
+		return Set_[E](0)
+	}
+	res := Set_[E](0)
+	for e := range small {
+		if large.Contains(e) {
+			res[e] = Unit{}
 		}
 	}
-	return s_
+	return res
+}
+
+// AndWith retains only elements of s that are also present in other.
+func (s Set[E]) AndWith(other Set[E]) {
+	if len(s) == 0 {
+		return
+	}
+	if len(other) == 0 {
+		clear(s)
+		return
+	}
+	for e := range s {
+		if !other.Contains(e) {
+			delete(s, e)
+		}
+	}
 }
 
 // Sub returns a new set containing elements absent from other.
 func (s Set[E]) Sub(other Set[E]) Set[E] {
-	if s.Len() < other.Len()*2 {
-		// Probe other directly when s is not much larger.
-		s_ := Set_[E]((s.Len() + 1) / 2)
+	if len(s) == 0 {
+		return Set_[E](0)
+	}
+	if len(other) == 0 {
+		return s.Clone()
+	}
+	if len(s)/2 < len(other) {
+		res := Set_[E](0)
 		for e := range s {
 			if !other.Contains(e) {
-				s_[e] = Unit{}
+				res[e] = Unit{}
 			}
 		}
-		return s_
+		return res
 	}
-	// Clone s and remove elements present in other.
-	s_ := s.clone()
+	res := s.Clone()
 	for e := range other {
-		s_.Remove(e)
+		delete(res, e)
 	}
-	return s_
+	return res
+}
+
+// SubWith removes all elements present in other from s in place.
+func (s Set[E]) SubWith(other Set[E]) {
+	if len(s) == 0 || len(other) == 0 {
+		return
+	}
+	if len(s) < len(other) {
+		for e := range s {
+			if other.Contains(e) {
+				delete(s, e)
+			}
+		}
+		return
+	}
+	for e := range other {
+		delete(s, e)
+	}
 }
 
 // Xor returns a new set containing the symmetric difference.
 func (s Set[E]) Xor(other Set[E]) Set[E] {
-	s0, s1 := s, other
-	// Clone the larger set as the base.
-	if s0.Len() < s1.Len() {
-		s0, s1 = s1, s0
+	large, small := s, other
+	if len(large) < len(small) {
+		large, small = small, large
 	}
-	s_ := s0.clone()
-	for e := range s1 {
-		if s_.Contains(e) {
-			s_.Remove(e)
-		} else {
-			s_[e] = Unit{}
+	if len(small) == 0 {
+		return large.Clone()
+	}
+	if len(large)/2 >= len(small) {
+		res := large.Clone()
+		for e := range small {
+			if res.Contains(e) {
+				delete(res, e)
+			} else {
+				res[e] = Unit{}
+			}
+		}
+		return res
+	}
+	res := Set_[E](0)
+	for e := range large {
+		if !small.Contains(e) {
+			res[e] = Unit{}
 		}
 	}
-	return s_
+	for e := range small {
+		if !large.Contains(e) {
+			res[e] = Unit{}
+		}
+	}
+	return res
+}
+
+// XorWith updates s in place to the symmetric difference of s and other.
+func (s Set[E]) XorWith(other Set[E]) {
+	if len(other) == 0 {
+		return
+	}
+	for e := range other {
+		if s.Contains(e) {
+			delete(s, e)
+		} else {
+			s[e] = Unit{}
+		}
+	}
+}
+
+// Clone returns an independent shallow copy.
+func (s Set[E]) Clone() Set[E] {
+	if s == nil {
+		return Set_[E](0)
+	}
+	return maps.Clone(s)
 }
 
 // ToVec returns elements in a new vector with unspecified order; element copies are shallow.
@@ -148,13 +308,6 @@ func (s Set[E]) ToVec() Vec[E] {
 		v.Append(e)
 	}
 	return v
-}
-
-func (s Set[E]) clone() Set[E] {
-	if s == nil {
-		return Set_[E](0)
-	}
-	return maps.Clone(s)
 }
 
 // Clear removes all elements.
@@ -173,7 +326,21 @@ func (s Set[E]) AppendSelf(element E) Set[E] {
 
 // String returns a textual representation.
 func (s Set[E]) String() string {
-	return fmt.Sprintf("set%v", s.ToVec())
+	if len(s) == 0 {
+		return "set[]"
+	}
+	var buf strings.Builder
+	buf.WriteString("set[")
+	first := true
+	for e := range s {
+		if !first {
+			buf.WriteByte(' ')
+		}
+		first = false
+		fmt.Fprint(&buf, e)
+	}
+	buf.WriteByte(']')
+	return buf.String()
 }
 
 // MarshalJSONTo encodes the set elements as a JSON array.

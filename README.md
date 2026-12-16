@@ -111,10 +111,12 @@ fmt.Println(md.Load("odd")) // some([1 3 5])
 // Set and set algebra
 s1 := ext.SetOf(1, 2, 3)
 s2 := ext.SetOf(3, 4)
-fmt.Println(s1.Or(s2).Len())  // 4 (union: {1, 2, 3, 4})
-fmt.Println(s1.And(s2).Len()) // 1 (intersection: {3})
-fmt.Println(s1.Sub(s2).Len()) // 2 (difference: {1, 2})
-fmt.Println(s1.Xor(s2).Len()) // 3 (symmetric difference: {1, 2, 4})
+fmt.Println(s1.Or(s2).Len())        // 4 (union: {1, 2, 3, 4})
+fmt.Println(s1.And(s2).Len())       // 1 (intersection: {3})
+fmt.Println(s1.Sub(s2).Len())       // 2 (difference: {1, 2})
+fmt.Println(s1.Xor(s2).Len())       // 3 (symmetric difference: {1, 2, 4})
+fmt.Println(s1.IsDisjoint(s2))      // false
+fmt.Println(ext.SetOf(1, 2).IsSubset(s1)) // true
 ```
 
 ---

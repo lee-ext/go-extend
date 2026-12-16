@@ -65,8 +65,68 @@ func TestSetBasicOps(t *testing.T) {
 	if !s.Empty() || s.Len() != 0 {
 		t.Errorf("Clear = %v", s)
 	}
+	if Set_[int](0).String() != "set[]" || (Set[int])(nil).String() != "set[]" {
+		t.Errorf("empty String = %q / %q", Set_[int](0).String(), (Set[int])(nil).String())
+	}
 	if SetOf(1).String() != "set[1]" {
 		t.Errorf("String = %s", SetOf(1).String())
+	}
+	if got := SetOf(1, 2).String(); got != "set[1 2]" && got != "set[2 1]" {
+		t.Errorf("multi String = %q", got)
+	}
+}
+
+func TestSetBatchAndPredicates(t *testing.T) {
+	s := Set_[int](0)
+	s.Inserts(1, 2, 3, 2)
+	if !s.Equal(SetOf(1, 2, 3)) {
+		t.Fatalf("Inserts = %v", s)
+	}
+	if !s.ContainsAll() || !s.ContainsAll(1, 3) || s.ContainsAll(1, 4) {
+		t.Error("ContainsAll mismatch")
+	}
+	if s.ContainsAny() || !s.ContainsAny(4, 2) || s.ContainsAny(4, 5) {
+		t.Error("ContainsAny mismatch")
+	}
+	var nilSet Set[int]
+	if !nilSet.ContainsAll() || nilSet.ContainsAll(1) || nilSet.ContainsAny(1) {
+		t.Error("nil Set ContainsAll/ContainsAny mismatch")
+	}
+
+	s.Removes(2, 99)
+	if !s.Equal(SetOf(1, 3)) {
+		t.Fatalf("Removes = %v", s)
+	}
+	nilSet.Removes(1, 2) // no-op on nil
+
+	a := SetOf(1, 2)
+	b := SetOf(1, 2, 3)
+	c := SetOf(3, 4)
+	if !a.IsSubset(b) || b.IsSubset(a) || !a.IsSubset(a) || !nilSet.IsSubset(a) {
+		t.Error("IsSubset mismatch")
+	}
+	if a.IsSubset(SetOf(1, 4)) {
+		t.Error("non-subset reported as subset")
+	}
+	if !b.IsSuperset(a) || a.IsSuperset(b) || !a.IsSuperset(nilSet) {
+		t.Error("IsSuperset mismatch")
+	}
+	if !a.IsDisjoint(c) || !c.IsDisjoint(a) || a.IsDisjoint(b) || b.IsDisjoint(a) || !nilSet.IsDisjoint(b) {
+		t.Error("IsDisjoint mismatch")
+	}
+
+	cloned := a.Clone()
+	cloned.Insert(9)
+	if a.Contains(9) || !cloned.Equal(SetOf(1, 2, 9)) {
+		t.Error("Clone must be independent")
+	}
+	clonedNil := nilSet.Clone()
+	if clonedNil == nil || !clonedNil.Empty() {
+		t.Fatalf("nil Clone = %#v", clonedNil)
+	}
+	clonedNil.Insert(5)
+	if !clonedNil.Contains(5) {
+		t.Error("nil Clone must be mutable")
 	}
 }
 
@@ -118,13 +178,95 @@ func TestSetAlgebraEdge(t *testing.T) {
 	if got := a.Xor(maps.Clone(a)); got.Len() != 0 {
 		t.Errorf("Xor self = %v", got)
 	}
-	// force the large-branch of Sub
+	if got := a.Xor(a); got.Len() != 0 {
+		t.Errorf("Xor aliased self = %v", got)
+	}
+	// force the large-branch of Sub and Xor
 	big := Set_[int](0)
 	for i := range 100 {
 		big.Insert(i)
 	}
 	if got := big.Sub(SetOf(0, 1, 2)); got.Len() != 97 || got.Contains(0) {
 		t.Errorf("big Sub len = %d", got.Len())
+	}
+	if got := big.Xor(SetOf(0, 1, 200)); got.Len() != 99 || got.Contains(0) || got.Contains(1) || !got.Contains(200) {
+		t.Errorf("big Xor len = %d", got.Len())
+	}
+	if got := SetOf(0, 1, 200).Xor(big); got.Len() != 99 || got.Contains(0) || !got.Contains(200) {
+		t.Errorf("big Xor reversed len = %d", got.Len())
+	}
+}
+
+func TestSetInPlaceAlgebra(t *testing.T) {
+	a := SetOf(1, 2, 3)
+	a.OrWith(SetOf(3, 4))
+	if !a.Equal(SetOf(1, 2, 3, 4)) {
+		t.Fatalf("OrWith = %v", a)
+	}
+	a.OrWith(nil)
+	if a.Len() != 4 {
+		t.Fatalf("OrWith(nil) = %v", a)
+	}
+
+	a.AndWith(SetOf(2, 3, 5))
+	if !a.Equal(SetOf(2, 3)) {
+		t.Fatalf("AndWith = %v", a)
+	}
+	a.AndWith(Set_[int](0))
+	if !a.Empty() {
+		t.Fatalf("AndWith(empty) = %v", a)
+	}
+
+	// SubWith both size branches
+	sSmall := SetOf(1, 2, 3)
+	sSmall.SubWith(SetOf(2, 3, 4, 5, 6))
+	if !sSmall.Equal(SetOf(1)) {
+		t.Fatalf("SubWith(smaller) = %v", sSmall)
+	}
+	sLarge := SetOf(1, 2, 3, 4, 5)
+	sLarge.SubWith(SetOf(2, 4))
+	if !sLarge.Equal(SetOf(1, 3, 5)) {
+		t.Fatalf("SubWith(larger) = %v", sLarge)
+	}
+
+	x := SetOf(1, 2, 3)
+	x.XorWith(SetOf(3, 4))
+	if !x.Equal(SetOf(1, 2, 4)) {
+		t.Fatalf("XorWith = %v", x)
+	}
+	x.XorWith(nil)
+	if !x.Equal(SetOf(1, 2, 4)) {
+		t.Fatalf("XorWith(nil) = %v", x)
+	}
+
+	// Aliased self operations
+	s1 := SetOf(1, 2, 3)
+	s1.OrWith(s1)
+	if !s1.Equal(SetOf(1, 2, 3)) {
+		t.Errorf("self OrWith = %v", s1)
+	}
+	s1.AndWith(s1)
+	if !s1.Equal(SetOf(1, 2, 3)) {
+		t.Errorf("self AndWith = %v", s1)
+	}
+	s1.SubWith(s1)
+	if !s1.Empty() {
+		t.Errorf("self SubWith = %v", s1)
+	}
+	s2 := SetOf(1, 2, 3)
+	s2.XorWith(s2)
+	if !s2.Empty() {
+		t.Errorf("self XorWith = %v", s2)
+	}
+
+	// Nil receiver no-op cases
+	var nilSet Set[int]
+	nilSet.OrWith(nil)
+	nilSet.AndWith(SetOf(1))
+	nilSet.SubWith(SetOf(1))
+	nilSet.XorWith(nil)
+	if !nilSet.Empty() {
+		t.Errorf("nil in-place ops should remain empty")
 	}
 }
 
