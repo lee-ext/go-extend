@@ -23,7 +23,7 @@ type Res[T any] struct {
 	err error
 }
 
-func rejectErrorValue[T any](t T) {
+func rejectErrVal[T any](t T) {
 	if _, ok := any(t).(error); ok {
 		panic(_ResBadValueErr)
 	}
@@ -163,7 +163,7 @@ func (r Res[T]) String() string {
 // Res_ constructs a result from a value and error; a non-nil error takes precedence after value
 // validation.
 func Res_[T any](t T, e error) Res[T] {
-	rejectErrorValue(t)
+	rejectErrVal(t)
 	if e == nil {
 		return Res[T]{v: t}
 	}
@@ -178,7 +178,7 @@ func ResUnit(e error) Res[Unit] {
 // ResOpt constructs an error, successful value, or none according to e and b after value
 // validation.
 func ResOpt[T any](t T, b bool, e error) Res[T] {
-	rejectErrorValue(t)
+	rejectErrVal(t)
 	if e != nil {
 		return Res[T]{err: e}
 	}
@@ -190,7 +190,7 @@ func ResOpt[T any](t T, b bool, e error) Res[T] {
 
 // ResOk constructs a success and panics if t implements error.
 func ResOk[T any](t T) Res[T] {
-	rejectErrorValue(t)
+	rejectErrVal(t)
 	return Res[T]{v: t}
 }
 
