@@ -1,22 +1,22 @@
 package ext
 
 import (
-	. "cmp"
+	"cmp"
 	"iter"
 	"slices"
 )
 
 // CmpVec is a slice-backed vector of ordered elements. Copies share the backing array.
 // Concurrent use is unsafe.
-type CmpVec[E Ordered] []E
+type CmpVec[E cmp.Ordered] []E
 
 // CmpVec_ creates an empty CmpVec with the specified capacity.
-func CmpVec_[E Ordered](capacity int) CmpVec[E] {
+func CmpVec_[E cmp.Ordered](capacity int) CmpVec[E] {
 	return make(CmpVec[E], 0, capacity)
 }
 
 // CmpVecInit allocates length elements and optionally initializes them with initFn.
-func CmpVecInit[E Ordered](length int, initFn ...func(int) E) CmpVec[E] {
+func CmpVecInit[E cmp.Ordered](length int, initFn ...func(int) E) CmpVec[E] {
 	vec := make(CmpVec[E], length)
 	if len(initFn) > 0 && initFn[0] != nil {
 		fn := initFn[0]
@@ -29,7 +29,7 @@ func CmpVecInit[E Ordered](length int, initFn ...func(int) E) CmpVec[E] {
 
 // CmpVecOf wraps es without copying. A spread slice remains shared until reallocation;
 // synchronize concurrent access.
-func CmpVecOf[E Ordered](es ...E) CmpVec[E] {
+func CmpVecOf[E cmp.Ordered](es ...E) CmpVec[E] {
 	return es
 }
 
@@ -101,14 +101,7 @@ func (v CmpVec[E]) Last() Opt[E] {
 
 // Pop removes and returns the last element, or none if empty.
 func (v *CmpVec[E]) Pop() Opt[E] {
-	if v.Empty() {
-		return None[E]()
-	}
-	index := v.Len() - 1
-	last := (*v)[index]
-	(*v)[index] = *new(E)
-	*v = (*v)[:index]
-	return Some(last)
+	return (*Vec[E])(v).Pop()
 }
 
 // Append appends an element, growing storage if needed.
@@ -152,6 +145,21 @@ func (v *CmpVec[E]) RemoveRange(start, end int) {
 	*v = slices.Delete(*v, start, end)
 }
 
+// Remove deletes the first occurrence of target and reports whether an element was removed.
+func (v *CmpVec[E]) Remove(target E) bool {
+	index := slices.Index(*v, target)
+	if index < 0 {
+		return false
+	}
+	*v = slices.Delete(*v, index, index+1)
+	return true
+}
+
+// DeleteAll removes all occurrences of target in place.
+func (v *CmpVec[E]) DeleteAll(target E) {
+	*v = slices.DeleteFunc(*v, func(e E) bool { return e == target })
+}
+
 // DeleteFunc removes all elements for which fn returns true.
 func (v *CmpVec[E]) DeleteFunc(fn func(E) bool) {
 	*v = slices.DeleteFunc(*v, fn)
@@ -160,15 +168,7 @@ func (v *CmpVec[E]) DeleteFunc(fn func(E) bool) {
 // SwapRemove removes and returns the element at index in O(1) time by moving the last element
 // into its slot, or returns none if index is out of range.
 func (v *CmpVec[E]) SwapRemove(index int) Opt[E] {
-	if index < 0 || index >= len(*v) {
-		return None[E]()
-	}
-	last := len(*v) - 1
-	removed := (*v)[index]
-	(*v)[index] = (*v)[last]
-	(*v)[last] = *new(E)
-	*v = (*v)[:last]
-	return Some(removed)
+	return (*Vec[E])(v).SwapRemove(index)
 }
 
 // Grow reserves capacity for at least n additional elements.
@@ -213,12 +213,7 @@ func (v CmpVec[E]) IndexFunc(f func(E) bool) int {
 
 // LastIndexFunc returns the last index matching f, or -1.
 func (v CmpVec[E]) LastIndexFunc(f func(E) bool) int {
-	for i := len(v) - 1; i >= 0; i-- {
-		if f(v[i]) {
-			return i
-		}
-	}
-	return -1
+	return Vec[E](v).LastIndexFunc(f)
 }
 
 // ToSeq returns a standard Go iterator over elements of v.
@@ -236,39 +231,57 @@ func (v CmpVec[E]) ContainsFunc(f func(E) bool) bool {
 	return slices.ContainsFunc(v, f)
 }
 
-// SortFunc sorts elements in place using cmp.
-func (v CmpVec[E]) SortFunc(cmp func(a, b E) int) {
-	slices.SortFunc(v, cmp)
+// SortFunc sorts elements in place using cmpFn.
+func (v CmpVec[E]) SortFunc(cmpFn func(a, b E) int) {
+	slices.SortFunc(v, cmpFn)
 }
 
-// SortStableFunc sorts elements stably in place using cmp.
-func (v CmpVec[E]) SortStableFunc(cmp func(a, b E) int) {
-	slices.SortStableFunc(v, cmp)
+// SortStableFunc sorts elements stably in place using cmpFn.
+func (v CmpVec[E]) SortStableFunc(cmpFn func(a, b E) int) {
+	slices.SortStableFunc(v, cmpFn)
 }
 
-// IsSortedFunc reports whether elements are sorted using cmp.
-func (v CmpVec[E]) IsSortedFunc(cmp func(a, b E) int) bool {
-	return slices.IsSortedFunc(v, cmp)
+// IsSortedFunc reports whether elements are sorted using cmpFn.
+func (v CmpVec[E]) IsSortedFunc(cmpFn func(a, b E) int) bool {
+	return slices.IsSortedFunc(v, cmpFn)
 }
 
-// BinarySearchFunc searches elements sorted according to cmp.
-func (v CmpVec[E]) BinarySearchFunc(target E, cmp func(a, b E) int) (int, bool) {
-	return slices.BinarySearchFunc(v, target, cmp)
+// BinarySearchFunc searches elements sorted according to cmpFn.
+func (v CmpVec[E]) BinarySearchFunc(target E, cmpFn func(a, b E) int) (int, bool) {
+	return slices.BinarySearchFunc(v, target, cmpFn)
 }
 
-// MaxFunc returns the largest element according to cmp and panics if empty.
-func (v CmpVec[E]) MaxFunc(cmp func(a, b E) int) E {
-	return slices.MaxFunc(v, cmp)
+// MaxFunc returns the largest element according to cmpFn and panics if empty.
+func (v CmpVec[E]) MaxFunc(cmpFn func(a, b E) int) E {
+	return slices.MaxFunc(v, cmpFn)
 }
 
-// MinFunc returns the smallest element according to cmp and panics if empty.
-func (v CmpVec[E]) MinFunc(cmp func(a, b E) int) E {
-	return slices.MinFunc(v, cmp)
+// MinFunc returns the smallest element according to cmpFn and panics if empty.
+func (v CmpVec[E]) MinFunc(cmpFn func(a, b E) int) E {
+	return slices.MinFunc(v, cmpFn)
 }
 
 // Compact removes consecutive duplicate elements.
 func (v *CmpVec[E]) Compact() {
 	*v = slices.Compact(*v)
+}
+
+// Unique removes duplicate elements in place while preserving first-occurrence order.
+func (v *CmpVec[E]) Unique() {
+	if len(*v) < 2 {
+		return
+	}
+	seen := Set_[E](len(*v))
+	write := 0
+	for _, e := range *v {
+		if !seen.Contains(e) {
+			seen[e] = Unit{}
+			(*v)[write] = e
+			write++
+		}
+	}
+	clear((*v)[write:])
+	*v = (*v)[:write]
 }
 
 // Equal reports whether v and other contain the exact same elements in order.
@@ -301,14 +314,24 @@ func (v CmpVec[E]) Contains(e E) bool {
 	return slices.Contains(v, e)
 }
 
-// Sort sorts elements in place.
+// Sort sorts elements in ascending order in place.
 func (v CmpVec[E]) Sort() {
 	slices.Sort(v)
 }
 
-// IsSorted reports whether elements are sorted.
+// SortDesc sorts elements in descending order in place.
+func (v CmpVec[E]) SortDesc() {
+	slices.SortFunc(v, func(a, b E) int { return cmp.Compare(b, a) })
+}
+
+// IsSorted reports whether elements are sorted in ascending order.
 func (v CmpVec[E]) IsSorted() bool {
 	return slices.IsSorted(v)
+}
+
+// IsSortedDesc reports whether elements are sorted in descending order.
+func (v CmpVec[E]) IsSortedDesc() bool {
+	return slices.IsSortedFunc(v, func(a, b E) int { return cmp.Compare(b, a) })
 }
 
 // BinarySearch searches sorted elements and returns the index and whether a match exists.
@@ -324,6 +347,49 @@ func (v CmpVec[E]) Max() E {
 // Min returns the smallest element and panics if empty.
 func (v CmpVec[E]) Min() E {
 	return slices.Min(v)
+}
+
+// MaxOpt returns the largest element, or none if empty.
+func (v CmpVec[E]) MaxOpt() Opt[E] {
+	if len(v) == 0 {
+		return None[E]()
+	}
+	return Some(slices.Max(v))
+}
+
+// MinOpt returns the smallest element, or none if empty.
+func (v CmpVec[E]) MinOpt() Opt[E] {
+	if len(v) == 0 {
+		return None[E]()
+	}
+	return Some(slices.Min(v))
+}
+
+// MinMax returns the smallest and largest elements in a single pass, or none if empty.
+func (v CmpVec[E]) MinMax() Opt[T2[E, E]] {
+	if len(v) == 0 {
+		return None[T2[E, E]]()
+	}
+	minVal, maxVal := v[0], v[0]
+	for _, e := range v[1:] {
+		if cmp.Less(e, minVal) {
+			minVal = e
+		} else if cmp.Less(maxVal, e) {
+			maxVal = e
+		}
+	}
+	return Some(T2_(minVal, maxVal))
+}
+
+// ToVec returns a shared Vec view over the same backing array.
+// Synchronize concurrent mutation while storage is shared.
+func (v CmpVec[E]) ToVec() Vec[E] {
+	return Vec[E](v)
+}
+
+// ToSet returns a new set containing the unique elements of v.
+func (v CmpVec[E]) ToSet() Set[E] {
+	return SetOf(v...)
 }
 
 // ToReverse returns a reverse traversal view sharing the backing array.
