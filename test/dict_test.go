@@ -96,6 +96,63 @@ func TestDictViews(t *testing.T) {
 	}
 }
 
+func TestDictExtendedOps(t *testing.T) {
+	d := DictOf(KV_("a", 1), KV_("b", 2))
+	if !d.Contains("a") || d.Contains("z") {
+		t.Error("Contains mismatch")
+	}
+
+	calls := 0
+	if prev := d.LoadOrStoreFunc("a", func() int { calls++; return 10 }); !prev.IsSome() || prev.Get() != 1 || calls != 0 {
+		t.Fatalf("LoadOrStoreFunc existing = %v, calls=%d", prev, calls)
+	}
+	if prev := d.LoadOrStoreFunc("c", func() int { calls++; return 3 }); prev.IsSome() || calls != 1 || d.Load("c").Get() != 3 {
+		t.Fatalf("LoadOrStoreFunc absent = %v, calls=%d", prev, calls)
+	}
+
+	if v := d.GetOrInsert("b", func() int { calls++; return 20 }); v != 2 || calls != 1 {
+		t.Fatalf("GetOrInsert existing = %d, calls=%d", v, calls)
+	}
+	if v := d.GetOrInsert("d", func() int { calls++; return 4 }); v != 4 || calls != 2 || d.Load("d").Get() != 4 {
+		t.Fatalf("GetOrInsert absent = %d, calls=%d", v, calls)
+	}
+
+	ks := d.KeySet()
+	if !ks.Equal(SetOf("a", "b", "c", "d")) {
+		t.Errorf("KeySet = %v", ks)
+	}
+
+	cloned := d.Clone()
+	cloned.Store("e", 5)
+	if d.Contains("e") || !cloned.Contains("e") {
+		t.Error("Clone must be independent")
+	}
+	var nilDict Dict[string, int]
+	clonedNil := nilDict.Clone()
+	clonedNil.Store("x", 1)
+	if !clonedNil.Contains("x") || nilDict.Contains("x") {
+		t.Error("nil Clone must be mutable and independent")
+	}
+
+	d.Merge(DictOf(KV_("b", 20), KV_("f", 6)))
+	d.Merge(nil)
+	if d.Load("b").Get() != 20 || d.Load("f").Get() != 6 {
+		t.Fatalf("Merge = %v", d)
+	}
+	if !d.EqualFunc(d.Clone(), func(a, b int) bool { return a == b }) {
+		t.Error("EqualFunc should be true for clone")
+	}
+
+	d.Deletes("a", "missing")
+	if d.Contains("a") || d.Len() != 4 {
+		t.Fatalf("Deletes = %v", d)
+	}
+	d.DeleteFunc(func(_ string, v int) bool { return v >= 6 })
+	if !d.EqualFunc(DictOf(KV_("c", 3), KV_("d", 4)), func(a, b int) bool { return a == b }) {
+		t.Fatalf("DeleteFunc = %v", d)
+	}
+}
+
 func TestMDictStore(t *testing.T) {
 	m := MDict_[string, int](0)
 	m.Store("a", 1)

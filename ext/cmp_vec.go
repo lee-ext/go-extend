@@ -2,6 +2,7 @@ package ext
 
 import (
 	. "cmp"
+	"iter"
 	"slices"
 )
 
@@ -131,9 +132,9 @@ func (v *CmpVec[E]) Insert(index int, elements ...E) {
 	*v = slices.Insert(*v, index, elements...)
 }
 
-// Replace replaces elements in the half-open range [i, j).
-func (v *CmpVec[E]) Replace(i, j int, e ...E) {
-	*v = slices.Replace(*v, i, j, e...)
+// Replace replaces elements in the half-open range [start, end).
+func (v *CmpVec[E]) Replace(start, end int, elements ...E) {
+	*v = slices.Replace(*v, start, end, elements...)
 }
 
 // Repeat replaces the slice with count repetitions of its elements.
@@ -149,6 +150,25 @@ func (v *CmpVec[E]) RemoveAt(index int) {
 // RemoveRange removes elements in the half-open range [start, end).
 func (v *CmpVec[E]) RemoveRange(start, end int) {
 	*v = slices.Delete(*v, start, end)
+}
+
+// DeleteFunc removes all elements for which fn returns true.
+func (v *CmpVec[E]) DeleteFunc(fn func(E) bool) {
+	*v = slices.DeleteFunc(*v, fn)
+}
+
+// SwapRemove removes and returns the element at index in O(1) time by moving the last element
+// into its slot, or returns none if index is out of range.
+func (v *CmpVec[E]) SwapRemove(index int) Opt[E] {
+	if index < 0 || index >= len(*v) {
+		return None[E]()
+	}
+	last := len(*v) - 1
+	removed := (*v)[index]
+	(*v)[index] = (*v)[last]
+	(*v)[last] = *new(E)
+	*v = (*v)[:last]
+	return Some(removed)
 }
 
 // Grow reserves capacity for at least n additional elements.
@@ -181,9 +201,34 @@ func (v *CmpVec[E]) CompactFunc(eq func(E, E) bool) {
 	*v = slices.CompactFunc(*v, eq)
 }
 
+// EqualFunc reports whether v and other have equal lengths and elements equal under eq.
+func (v CmpVec[E]) EqualFunc(other CmpVec[E], eq func(E, E) bool) bool {
+	return slices.EqualFunc(v, other, eq)
+}
+
 // IndexFunc returns the first index matching f, or -1.
 func (v CmpVec[E]) IndexFunc(f func(E) bool) int {
 	return slices.IndexFunc(v, f)
+}
+
+// LastIndexFunc returns the last index matching f, or -1.
+func (v CmpVec[E]) LastIndexFunc(f func(E) bool) int {
+	for i := len(v) - 1; i >= 0; i-- {
+		if f(v[i]) {
+			return i
+		}
+	}
+	return -1
+}
+
+// ToSeq returns a standard Go iterator over elements of v.
+func (v CmpVec[E]) ToSeq() iter.Seq[E] {
+	return slices.Values(v)
+}
+
+// ToSeq2 returns a standard Go iterator over index-element pairs of v.
+func (v CmpVec[E]) ToSeq2() iter.Seq2[int, E] {
+	return slices.All(v)
 }
 
 // ContainsFunc reports whether any element matches f.
@@ -226,9 +271,29 @@ func (v *CmpVec[E]) Compact() {
 	*v = slices.Compact(*v)
 }
 
+// Equal reports whether v and other contain the exact same elements in order.
+func (v CmpVec[E]) Equal(other CmpVec[E]) bool {
+	return slices.Equal(v, other)
+}
+
+// Compare lexicographically compares v and other.
+func (v CmpVec[E]) Compare(other CmpVec[E]) int {
+	return slices.Compare(v, other)
+}
+
 // Index returns the first matching index, or -1.
 func (v CmpVec[E]) Index(e E) int {
 	return slices.Index(v, e)
+}
+
+// LastIndex returns the last matching index, or -1.
+func (v CmpVec[E]) LastIndex(e E) int {
+	for i := len(v) - 1; i >= 0; i-- {
+		if v[i] == e {
+			return i
+		}
+	}
+	return -1
 }
 
 // Contains reports whether the element is present.

@@ -3,6 +3,7 @@ package ext
 import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"iter"
 	"math/rand/v2"
 	"slices"
 	"sort"
@@ -134,9 +135,9 @@ func (v *Vec[E]) Insert(index int, elements ...E) {
 	*v = slices.Insert(*v, index, elements...)
 }
 
-// Replace replaces elements in the half-open range [i, j).
-func (v *Vec[E]) Replace(i, j int, e ...E) {
-	*v = slices.Replace(*v, i, j, e...)
+// Replace replaces elements in the half-open range [start, end).
+func (v *Vec[E]) Replace(start, end int, elements ...E) {
+	*v = slices.Replace(*v, start, end, elements...)
 }
 
 // Repeat replaces the slice with count repetitions of its elements.
@@ -152,6 +153,25 @@ func (v *Vec[E]) RemoveAt(index int) {
 // RemoveRange removes elements in the half-open range [start, end).
 func (v *Vec[E]) RemoveRange(start, end int) {
 	*v = slices.Delete(*v, start, end)
+}
+
+// DeleteFunc removes all elements for which fn returns true.
+func (v *Vec[E]) DeleteFunc(fn func(E) bool) {
+	*v = slices.DeleteFunc(*v, fn)
+}
+
+// SwapRemove removes and returns the element at index in O(1) time by moving the last element
+// into its slot, or returns none if index is out of range.
+func (v *Vec[E]) SwapRemove(index int) Opt[E] {
+	if index < 0 || index >= len(*v) {
+		return None[E]()
+	}
+	last := len(*v) - 1
+	removed := (*v)[index]
+	(*v)[index] = (*v)[last]
+	(*v)[last] = *new(E)
+	*v = (*v)[:last]
+	return Some(removed)
 }
 
 // Grow reserves capacity for at least n additional elements.
@@ -187,9 +207,34 @@ func (v *Vec[E]) CompactFunc(eq func(E, E) bool) {
 	*v = slices.CompactFunc(*v, eq)
 }
 
+// EqualFunc reports whether v and other have equal lengths and elements equal under eq.
+func (v Vec[E]) EqualFunc(other Vec[E], eq func(E, E) bool) bool {
+	return slices.EqualFunc(v, other, eq)
+}
+
 // IndexFunc returns the first index matching f, or -1.
 func (v Vec[E]) IndexFunc(f func(E) bool) int {
 	return slices.IndexFunc(v, f)
+}
+
+// LastIndexFunc returns the last index matching f, or -1.
+func (v Vec[E]) LastIndexFunc(f func(E) bool) int {
+	for i := len(v) - 1; i >= 0; i-- {
+		if f(v[i]) {
+			return i
+		}
+	}
+	return -1
+}
+
+// ToSeq returns a standard Go iterator over elements of v.
+func (v Vec[E]) ToSeq() iter.Seq[E] {
+	return slices.Values(v)
+}
+
+// ToSeq2 returns a standard Go iterator over index-element pairs of v.
+func (v Vec[E]) ToSeq2() iter.Seq2[int, E] {
+	return slices.All(v)
 }
 
 // ContainsFunc reports whether any element matches f.
@@ -358,6 +403,9 @@ func (v RevVec[E]) MarshalJSONTo(enc *jsontext.Encoder) error {
 
 // UnmarshalJSONFrom reads elements in view order and replaces the backing vector.
 func (v *RevVec[E]) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	if v == nil {
+		return _UnmarshalJSONNilPtrErr
+	}
 	var values Vec[E]
 	if err := json.UnmarshalDecode(dec, &values); err != nil {
 		return err

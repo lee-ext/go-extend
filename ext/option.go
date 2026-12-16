@@ -61,12 +61,39 @@ func (o Opt[T]) IsZero() bool {
 	return !o.b
 }
 
+// ToPtr returns a pointer to a copy of the value when present, or nil when none.
+func (o Opt[T]) ToPtr() *T {
+	if o.IsSome() {
+		v := o.v
+		return &v
+	}
+	return nil
+}
+
 // ToVec returns a single-element vector when present, or an empty vector when none.
 func (o Opt[T]) ToVec() Vec[T] {
 	if o.IsSome() {
 		return VecOf(o.v)
 	}
 	return Vec[T]{}
+}
+
+// ToRes returns a success result if present, or an error result using err if none.
+// It panics if a present value implements error.
+func (o Opt[T]) ToRes(err error) Res[T] {
+	if o.IsSome() {
+		return ResOk(o.v)
+	}
+	return ResErr[T](err)
+}
+
+// ToResElse returns a success result if present, or calls fn for an error result if none.
+// It panics if a present value implements error.
+func (o Opt[T]) ToResElse(fn func() error) Res[T] {
+	if o.IsSome() {
+		return ResOk(o.v)
+	}
+	return ResErr[T](fn())
 }
 
 // Get returns the value or panics if none.
@@ -79,10 +106,7 @@ func (o Opt[T]) Get() T {
 
 // Get_ returns the value, or the zero value if absent.
 func (o Opt[T]) Get_() T {
-	if o.IsSome() {
-		return o.v
-	}
-	return *new(T)
+	return o.v
 }
 
 // GetOr returns the value, or t if absent.
@@ -101,11 +125,72 @@ func (o Opt[T]) GetElse(fn func() T) T {
 	return fn()
 }
 
+// Or returns the option if present, or other if none.
+func (o Opt[T]) Or(other Opt[T]) Opt[T] {
+	if o.IsSome() {
+		return o
+	}
+	return other
+}
+
+// OrElse returns the option if present, or calls fn if none.
+func (o Opt[T]) OrElse(fn func() Opt[T]) Opt[T] {
+	if o.IsSome() {
+		return o
+	}
+	return fn()
+}
+
+// Filter returns the option if present and fn returns true, or none otherwise.
+func (o Opt[T]) Filter(fn func(T) bool) Opt[T] {
+	if o.IsSome() && fn(o.v) {
+		return o
+	}
+	return None[T]()
+}
+
+// Call invokes fn if present and returns the option.
+func (o Opt[T]) Call(fn func(T)) Opt[T] {
+	if o.IsSome() {
+		fn(o.v)
+	}
+	return o
+}
+
+// NoneCall invokes fn if none and returns the option.
+func (o Opt[T]) NoneCall(fn func()) Opt[T] {
+	if o.IsNone() {
+		fn()
+	}
+	return o
+}
+
+// Map transforms a present value with fn, or returns none.
+func (o Opt[T]) Map[R any](fn func(T) R) Opt[R] {
+	if o.IsSome() {
+		return Some(fn(o.v))
+	}
+	return None[R]()
+}
+
+// FlatMap transforms a present value into another option with fn, or returns none.
+func (o Opt[T]) FlatMap[R any](fn func(T) Opt[R]) Opt[R] {
+	if o.IsSome() {
+		return fn(o.v)
+	}
+	return None[R]()
+}
+
+// Clear resets the option to none.
+func (o *Opt[T]) Clear() {
+	*o = None[T]()
+}
+
 // Take returns the current option and resets it to none.
 func (o *Opt[T]) Take() Opt[T] {
-	o_ := *o
+	prev := *o
 	*o = None[T]()
-	return o_
+	return prev
 }
 
 // MarshalJSONTo encodes the value as JSON, or null if none.

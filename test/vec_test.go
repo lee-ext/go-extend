@@ -2,8 +2,10 @@ package test
 
 import (
 	"cmp"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"slices"
+	"strings"
 	"testing"
 
 	. "github.com/lee-ext/go-extend/ext"
@@ -272,6 +274,9 @@ func TestRevVecEndpointsAndJSON(t *testing.T) {
 			t.Errorf("Marshal(empty reverse) = %s, %v", data, err)
 		}
 	}
+	if err := (*RevVec[int])(nil).UnmarshalJSONFrom(jsontext.NewDecoder(strings.NewReader(`[]`))); err == nil {
+		t.Error("nil RevVec UnmarshalJSONFrom should error")
+	}
 }
 
 func TestRevVecSearchUsesViewOrder(t *testing.T) {
@@ -520,5 +525,72 @@ func TestVecMulti(t *testing.T) {
 	}
 	if VecM2_(Vec[int]{}, VecOf("a")).Empty() != true {
 		t.Error("empty VecM2 should be Empty")
+	}
+}
+
+func TestVecAndCmpVecExtended(t *testing.T) {
+	v := VecOf(1, 2, 3, 2, 4)
+	if v.LastIndexFunc(func(x int) bool { return x == 2 }) != 3 || v.LastIndexFunc(func(x int) bool { return x == 9 }) != -1 {
+		t.Error("Vec.LastIndexFunc mismatch")
+	}
+	if !v.EqualFunc(VecOf(1, 2, 3, 2, 4), func(a, b int) bool { return a == b }) {
+		t.Error("Vec.EqualFunc should be true")
+	}
+	if got := slices.Collect(v.ToSeq()); !slices.Equal(got, []int{1, 2, 3, 2, 4}) {
+		t.Errorf("Vec.ToSeq = %v", got)
+	}
+	var idxSum int
+	for i, val := range v.ToSeq2() {
+		idxSum += i * val
+	}
+	if idxSum != 0*1+1*2+2*3+3*2+4*4 {
+		t.Errorf("Vec.ToSeq2 sum = %d", idxSum)
+	}
+	if got := v.SwapRemove(1); !got.IsSome() || got.Get() != 2 || !slices.Equal(v, VecOf(1, 4, 3, 2)) {
+		t.Fatalf("Vec.SwapRemove = %v, vec=%v", got, v)
+	}
+	if v.SwapRemove(-1).IsSome() || v.SwapRemove(v.Len()).IsSome() {
+		t.Error("out of range SwapRemove should be None")
+	}
+	v.DeleteFunc(func(x int) bool { return x%2 == 0 })
+	if !slices.Equal(v, VecOf(1, 3)) {
+		t.Errorf("Vec.DeleteFunc = %v", v)
+	}
+
+	cv := CmpVecOf(1, 2, 3, 2, 4)
+	if cv.LastIndex(2) != 3 || cv.LastIndex(9) != -1 {
+		t.Error("CmpVec.LastIndex mismatch")
+	}
+	if cv.LastIndexFunc(func(x int) bool { return x == 2 }) != 3 || cv.LastIndexFunc(func(x int) bool { return x == 9 }) != -1 {
+		t.Error("CmpVec.LastIndexFunc mismatch")
+	}
+	if !cv.Equal(CmpVecOf(1, 2, 3, 2, 4)) || cv.Equal(CmpVecOf(1, 2)) {
+		t.Error("CmpVec.Equal mismatch")
+	}
+	if !cv.EqualFunc(CmpVecOf(1, 2, 3, 2, 4), func(a, b int) bool { return a == b }) {
+		t.Error("CmpVec.EqualFunc mismatch")
+	}
+	if cv.Compare(CmpVecOf(1, 2, 3, 2, 5)) >= 0 || cv.Compare(CmpVecOf(1, 2, 3, 2, 4)) != 0 {
+		t.Error("CmpVec.Compare mismatch")
+	}
+	if got := slices.Collect(cv.ToSeq()); !slices.Equal(got, []int{1, 2, 3, 2, 4}) {
+		t.Errorf("CmpVec.ToSeq = %v", got)
+	}
+	pairs := 0
+	for range cv.ToSeq2() {
+		pairs++
+	}
+	if pairs != 5 {
+		t.Errorf("CmpVec.ToSeq2 count = %d", pairs)
+	}
+	if got := cv.SwapRemove(0); !got.IsSome() || got.Get() != 1 || !cv.Equal(CmpVecOf(4, 2, 3, 2)) {
+		t.Fatalf("CmpVec.SwapRemove = %v, cv=%v", got, cv)
+	}
+	if cv.SwapRemove(-1).IsSome() || cv.SwapRemove(cv.Len()).IsSome() {
+		t.Error("CmpVec out of range SwapRemove should be None")
+	}
+	cv.DeleteFunc(func(x int) bool { return x == 2 })
+	if !cv.Equal(CmpVecOf(4, 3)) {
+		t.Errorf("CmpVec.DeleteFunc = %v", cv)
 	}
 }

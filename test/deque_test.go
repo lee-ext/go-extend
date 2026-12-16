@@ -311,3 +311,57 @@ func TestDequeInvalidIndicesPreserveState(t *testing.T) {
 		}
 	}
 }
+
+func TestDequeCloneGrowBatchAndString(t *testing.T) {
+	var zero Deque[int]
+	if zero.String() != "deque[]" {
+		t.Errorf("zero String = %q", zero.String())
+	}
+	if c := zero.Clone(); !c.Empty() || c.Cap() != 0 {
+		t.Errorf("zero Clone = %v", c)
+	}
+
+	d := Deque_[int](4)
+	if d.String() != "deque[]" {
+		t.Errorf("empty String = %q", d.String())
+	}
+	if !panics(func() { d.Grow(-1) }) {
+		t.Error("Grow(-1) should panic")
+	}
+	d.Grow(0)
+	d.Grow(10)
+	if !d.Empty() || d.Cap() < 10 {
+		t.Fatalf("Grow on empty: empty=%v cap=%d", d.Empty(), d.Cap())
+	}
+
+	d.PushBacks(3, 4)
+	d.PushFronts(1, 2)
+	d.PushBacks()
+	d.PushFronts()
+	assertDequeModel(t, d, []int{1, 2, 3, 4})
+	if d.String() != "deque[1 2 3 4]" {
+		t.Errorf("String = %q", d.String())
+	}
+
+	// Wrapped layout for String, Clone, and Grow
+	w := Deque_[int](4)
+	w.PushBacks(1, 2, 3, 4)
+	w.PopFront()
+	w.PopFront()
+	w.PushBacks(5, 6)
+	if w.String() != "deque[3 4 5 6]" {
+		t.Errorf("wrapped String = %q", w.String())
+	}
+	cloned := w.Clone()
+	cloned.Set(0, 99)
+	assertDequeModel(t, w, []int{3, 4, 5, 6})
+	assertDequeModel(t, cloned, []int{99, 4, 5, 6})
+
+	w.Grow(6)
+	if w.Cap() < 10 {
+		t.Fatalf("wrapped Grow cap = %d", w.Cap())
+	}
+	assertDequeModel(t, w, []int{3, 4, 5, 6})
+	w.PushFronts(1, 2)
+	assertDequeModel(t, w, []int{1, 2, 3, 4, 5, 6})
+}
