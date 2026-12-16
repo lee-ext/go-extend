@@ -185,3 +185,70 @@ func TestOptVecFrom(t *testing.T) {
 		t.Fatalf("OptVecFrom mutate after all false = %v", allNone.ToVec())
 	}
 }
+
+func TestOptVecExtendedOps(t *testing.T) {
+	var empty OptVec[int]
+	if empty.String() != "optvec[]" || !empty.Values().Empty() {
+		t.Fatalf("empty String=%q Values=%v", empty.String(), empty.Values())
+	}
+
+	v := OptVec_[int](1)
+	v.Grow(8)
+	if v.Cap() < 8 {
+		t.Fatalf("Grow cap = %d", v.Cap())
+	}
+	v.AppendSome(10)
+	v.AppendNone()
+	v.AppendSome(30)
+	v.AppendSome(40)
+	v.Clip()
+	if v.Cap() != 4 || v.String() != "optvec[some(10) none some(30) some(40)]" {
+		t.Fatalf("Cap=%d String=%q", v.Cap(), v.String())
+	}
+	if !slices.Equal(v.Values(), VecOf(10, 30, 40)) {
+		t.Errorf("Values = %v", v.Values())
+	}
+
+	if got := slices.Collect(v.ToSeq()); !slices.Equal(got, []Opt[int]{Some(10), None[int](), Some(30), Some(40)}) {
+		t.Errorf("ToSeq = %v", got)
+	}
+	var seq2Idxs []int
+	for i, elem := range v.ToSeq2() {
+		seq2Idxs = append(seq2Idxs, i)
+		if i == 1 && elem.IsSome() {
+			t.Error("ToSeq2 index 1 should be None")
+		}
+		if i == 2 {
+			break
+		}
+	}
+	if !slices.Equal(seq2Idxs, []int{0, 1, 2}) {
+		t.Errorf("ToSeq2 early stop = %v", seq2Idxs)
+	}
+
+	v.Reverse()
+	if !slices.Equal(v.ToVec(), VecOf(Some(40), Some(30), None[int](), Some(10))) {
+		t.Fatalf("Reverse = %v", v.ToVec())
+	}
+
+	if got := v.SwapRemove(1); !got.IsSome() || got.Get() != 30 || !slices.Equal(v.ToVec(), VecOf(Some(40), Some(10), None[int]())) {
+		t.Fatalf("SwapRemove(1) = %v, vec=%v", got, v.ToVec())
+	}
+	if got := v.SwapRemove(2); got.IsSome() || v.Len() != 2 {
+		t.Fatalf("SwapRemove(none) = %v, len=%d", got, v.Len())
+	}
+	if v.SwapRemove(-1).IsSome() || v.SwapRemove(v.Len()).IsSome() {
+		t.Error("out of range SwapRemove should be None")
+	}
+
+	v.AppendSome(50)
+	v.AppendNone()
+	v.RemoveAt(0)
+	if !slices.Equal(v.ToVec(), VecOf(Some(10), Some(50), None[int]())) {
+		t.Fatalf("RemoveAt = %v", v.ToVec())
+	}
+	v.RemoveRange(1, 3)
+	if !slices.Equal(v.ToVec(), VecOf(Some(10))) {
+		t.Fatalf("RemoveRange = %v", v.ToVec())
+	}
+}
