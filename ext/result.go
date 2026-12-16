@@ -6,10 +6,10 @@ import (
 )
 
 var (
-	_ResBadValueErr = errors.New("result: value must not implement error")
-	_ResIsOkErr     = errors.New("result: value is ok")
-	_ResIsNoneErr   = errors.New("result: value is none")
-	_ResDefaultErr  = errors.New("result: is error")
+	_ResBadValueErr    = errors.New("result: value must not implement error")
+	_ResIsOkErr        = errors.New("result: value is ok")
+	_ResIsNoneErr      = errors.New("result: value is none")
+	_ResUnspecifiedErr = errors.New("result: unspecified error (nil error supplied)")
 )
 
 // Res holds a successful value or an error without boxing the value.
@@ -194,10 +194,10 @@ func ResOk[T any](t T) Res[T] {
 	return Res[T]{v: t}
 }
 
-// ResErr constructs an error result, substituting a default error when e is nil.
+// ResErr constructs an error result, substituting an unspecified error when e is nil.
 func ResErr[T any](e error) Res[T] {
 	if e == nil {
-		e = _ResDefaultErr
+		e = _ResUnspecifiedErr
 	}
 	return Res[T]{err: e}
 }

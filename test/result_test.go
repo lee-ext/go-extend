@@ -99,8 +99,8 @@ func TestResErr(t *testing.T) {
 	if _, err := Res_(3, _ResErr).D(); !errors.Is(err, _ResErr) {
 		t.Errorf("Res_ err = %v", err)
 	}
-	if def := ResErr[int](nil); def.Err() == nil {
-		t.Error("ResErr(nil) should carry a default error")
+	if def := ResErr[int](nil); def.IsOk() || def.IsNone() || !strings.Contains(def.Err().Error(), "unspecified error") {
+		t.Errorf("ResErr(nil) should carry the unspecified error, got %v", def)
 	}
 }
 
