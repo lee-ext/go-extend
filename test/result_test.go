@@ -37,7 +37,7 @@ func TestResRejectsErrorValues(t *testing.T) {
 						t.Errorf("%s(%T) should panic with an error, got %T", constructor.name, value, r)
 						return
 					}
-					if err.Error() != "result: value must not implement error" {
+					if err.Error() != "result: value implements error" {
 						t.Errorf("%s(%T) panic = %v", constructor.name, value, err)
 					}
 				}()
@@ -99,8 +99,8 @@ func TestResErr(t *testing.T) {
 	if _, err := Res_(3, _ResErr).D(); !errors.Is(err, _ResErr) {
 		t.Errorf("Res_ err = %v", err)
 	}
-	if def := ResErr[int](nil); def.IsOk() || def.IsNone() || !strings.Contains(def.Err().Error(), "unspecified error") {
-		t.Errorf("ResErr(nil) should carry the unspecified error, got %v", def)
+	if def := ResErr[int](nil); def.IsOk() || def.IsNone() || def.Err().Error() != "result: nil error" {
+		t.Errorf("ResErr(nil) should carry nil-error sentinel, got %v", def)
 	}
 }
 
