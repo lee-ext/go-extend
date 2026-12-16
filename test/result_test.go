@@ -172,9 +172,21 @@ func TestResMap(t *testing.T) {
 	}
 }
 
-func TestResNonePropagation(t *testing.T) {
+func TestResZeroValueIsOk(t *testing.T) {
 	var zero Res[int]
-	for _, source := range []Res[int]{zero, ResNone[int]()} {
+	if !zero.IsOk() || zero.IsErr() || zero.IsNone() || zero.Get() != 0 {
+		t.Fatalf("zero Res must be ok(0), got %v", zero)
+	}
+	if v, err := zero.D(); v != 0 || err != nil {
+		t.Fatalf("zero Res.D = %v, %v", v, err)
+	}
+	if zero.String() != "ok(0)" {
+		t.Errorf("zero Res.String = %q", zero.String())
+	}
+}
+
+func TestResNonePropagation(t *testing.T) {
+	for _, source := range []Res[int]{ResNone[int](), ResOpt(1, false, nil)} {
 		mapped := ResMap(source, func(int) Res[string] {
 			t.Fatal("ResMap must not call the callback for none")
 			return ResOk("unexpected")
