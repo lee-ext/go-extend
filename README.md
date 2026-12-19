@@ -378,3 +378,9 @@ b2.Set(0, 3)
 b2.Set(5, 2)
 fmt.Println(b2.Get(0), b2.Get(5)) // 3 2
 ```
+
+---
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
