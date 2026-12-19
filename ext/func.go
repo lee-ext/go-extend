@@ -234,16 +234,8 @@ func filterLen(length int) int {
 	case length < 8:
 		return length
 	case length < 32:
-		len2 := length / 2
-		if len2*2 < length {
-			len2 += 1
-		}
-		return len2
+		return (length + 1) / 2
 	default:
-		len4 := length / 4
-		if len4*4 < length {
-			len4 += 1
-		}
-		return len4
+		return (length-1)/4 + 1
 	}
 }
